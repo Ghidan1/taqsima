@@ -67,3 +67,6 @@ jobs:
             - زرار مشاركة على كل اقتراح بيبعت التقسيمة كنص عربي على واتساب.
 
             ثبّت ملف app-debug.apk وجرّب: سجّل الـ ١٢ اسم، ودوس "قسّم عشوائي".
+          files: |
+            app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
