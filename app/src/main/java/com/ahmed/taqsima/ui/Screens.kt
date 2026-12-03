@@ -6,6 +6,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -39,7 +40,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -89,10 +89,10 @@ import kotlin.math.sin
 // ---------------------------------------------------------------------------
 
 @Composable
-fun BallLogo(size: Dp = 48.dp) {
+fun BallLogo(logoSize: Dp = 48.dp) {
     Box(
         modifier = Modifier
-            .size(size)
+            .size(logoSize)
             .clip(RoundedCornerShape(14.dp))
             .background(TealAccent),
         contentAlignment = Alignment.Center,
@@ -122,7 +122,8 @@ fun BallLogo(size: Dp = 48.dp) {
     }
 }
 
-private val fieldColors = OutlinedTextFieldDefaults.colors(
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = Color.White,
     unfocusedTextColor = Color(0xFFE2E8F0),
     focusedContainerColor = DpadSurface,
@@ -248,7 +249,7 @@ private fun BouncyRandomButton(enabled: Boolean, onClick: () -> Unit) {
         ),
         shape = RoundedCornerShape(16.dp),
     ) {
-        Icon(Icons.Filled.Shuffle, contentDescription = null)
+        Icon(Icons.Filled.Refresh, contentDescription = null)
         Spacer(modifier = Modifier.width(10.dp))
         Text(text = "قسّم عشوائي", fontSize = 19.sp, fontWeight = FontWeight.Bold)
     }
@@ -362,7 +363,7 @@ private fun PlayerSlot(
                 .fillMaxWidth()
                 .graphicsLayer(scaleX = scale, scaleY = scale)
                 .onFocusChanged { if (!it.isFocused) commit() },
-            colors = fieldColors,
+            colors = fieldColors(),
             shape = RoundedCornerShape(12.dp),
         )
     }
