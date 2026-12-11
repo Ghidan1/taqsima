@@ -66,7 +66,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
@@ -143,6 +146,8 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
 fun SetupScreen(vm: TaqsimaViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val levelFocusRequesters = remember { List(4) { FocusRequester() } }
+    val playerFocusRequesters = remember { List(12) { FocusRequester() } }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = Color(0xFF0F1420),
@@ -192,8 +197,22 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                     levelName = levelName,
                     players = vm.players[levelIdx],
                     saveTick = vm.saveTick,
+                    levelFocusRequester = levelFocusRequesters[levelIdx],
+                    playerFocusRequesters = playerFocusRequesters.subList(
+                        levelIdx * 3,
+                        levelIdx * 3 + 3,
+                    ),
                     onLevelNameChange = { vm.setLevelName(levelIdx, it) },
+                    onLevelNext = {
+                        playerFocusRequesters[levelIdx * 3].requestFocus()
+                    },
                     onPlayerSave = { slot, name -> vm.setPlayerName(levelIdx, slot, name) },
+                    onPlayerNext = { slot ->
+                        val nextIndex = levelIdx * 3 + slot + 1
+                        if (nextIndex < playerFocusRequesters.size) {
+                            playerFocusRequesters[nextIndex].requestFocus()
+                        }
+                    },
                 )
                 Spacer(modifier = Modifier.height(12.dp))
             }
@@ -267,8 +286,12 @@ private fun LevelCard(
     levelName: String,
     players: List<String>,
     saveTick: Int,
+    levelFocusRequester: FocusRequester,
+    playerFocusRequesters: List<FocusRequester>,
     onLevelNameChange: (String) -> Unit,
+    onLevelNext: () -> Unit,
     onPlayerSave: (Int, String) -> Unit,
+    onPlayerNext: (Int) -> Unit,
 ) {
     @Suppress("UNUSED_VARIABLE")
     val tick = saveTick
@@ -288,10 +311,16 @@ private fun LevelCard(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                 ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onLevelNameChange(levelText) }),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(
+                    onNext = {
+                        onLevelNameChange(levelText)
+                        onLevelNext()
+                    },
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .focusRequester(levelFocusRequester)
                     .onFocusChanged { if (!it.isFocused) onLevelNameChange(levelText) },
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
@@ -306,7 +335,10 @@ private fun LevelCard(
                 PlayerSlot(
                     name = name,
                     staggerDelay = (levelIndex * 3 + slot) * 45,
+                    focusRequester = playerFocusRequesters[slot],
+                    isLast = levelIndex == 3 && slot == 2,
                     onSave = { onPlayerSave(slot, it) },
+                    onNext = { onPlayerNext(slot) },
                 )
                 if (slot < 2) Spacer(modifier = Modifier.height(8.dp))
             }
@@ -323,8 +355,12 @@ private fun LevelCard(
 private fun PlayerSlot(
     name: String,
     staggerDelay: Int,
+    focusRequester: FocusRequester,
+    isLast: Boolean,
     onSave: (String) -> Unit,
+    onNext: () -> Unit,
 ) {
+    val focusManager = LocalFocusManager.current
     var text by remember(name) { mutableStateOf(name) }
     var popped by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
@@ -363,10 +399,22 @@ private fun PlayerSlot(
             leadingIcon = {
                 Icon(Icons.Filled.Person, contentDescription = null, tint = MutedText)
             },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { commit() }),
+            keyboardOptions = KeyboardOptions(
+                imeAction = if (isLast) ImeAction.Done else ImeAction.Next,
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = {
+                    commit()
+                    onNext()
+                },
+                onDone = {
+                    commit()
+                    focusManager.clearFocus()
+                },
+            ),
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(focusRequester)
                 .graphicsLayer(scaleX = scale, scaleY = scale)
                 .onFocusChanged { if (!it.isFocused) commit() },
             colors = fieldColors(),
