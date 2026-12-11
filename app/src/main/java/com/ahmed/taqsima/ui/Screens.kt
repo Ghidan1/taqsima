@@ -191,30 +191,45 @@ fun SetupScreen(vm: TaqsimaViewModel) {
             )
             Spacer(modifier = Modifier.height(12.dp))
 
-            vm.levelNames.forEachIndexed { levelIdx, levelName ->
-                LevelCard(
-                    levelIndex = levelIdx,
-                    levelName = levelName,
-                    players = vm.players[levelIdx],
-                    saveTick = vm.saveTick,
-                    levelFocusRequester = levelFocusRequesters[levelIdx],
-                    playerFocusRequesters = playerFocusRequesters.subList(
-                        levelIdx * 3,
-                        levelIdx * 3 + 3,
-                    ),
-                    onLevelNameChange = { vm.setLevelName(levelIdx, it) },
-                    onLevelNext = {
-                        playerFocusRequesters[levelIdx * 3].requestFocus()
-                    },
-                    onPlayerSave = { slot, name -> vm.setPlayerName(levelIdx, slot, name) },
-                    onPlayerNext = { slot ->
-                        val nextIndex = levelIdx * 3 + slot + 1
-                        if (nextIndex < playerFocusRequesters.size) {
-                            playerFocusRequesters[nextIndex].requestFocus()
-                        }
-                    },
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+            // 2x2 grid (RTL reading order): level 1 top-right, level 2
+            // top-left, level 3 bottom-right, level 4 bottom-left.
+            vm.levelNames.chunked(2).forEachIndexed { rowIdx, rowLevels ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    rowLevels.forEachIndexed { colIdx, levelName ->
+                        val levelIdx = rowIdx * 2 + colIdx
+                        LevelCard(
+                            modifier = Modifier.weight(1f),
+                            levelIndex = levelIdx,
+                            levelName = levelName,
+                            players = vm.players[levelIdx],
+                            saveTick = vm.saveTick,
+                            levelFocusRequester = levelFocusRequesters[levelIdx],
+                            playerFocusRequesters = playerFocusRequesters.subList(
+                                levelIdx * 3,
+                                levelIdx * 3 + 3,
+                            ),
+                            onLevelNameChange = { vm.setLevelName(levelIdx, it) },
+                            onLevelNext = {
+                                playerFocusRequesters[levelIdx * 3].requestFocus()
+                            },
+                            onPlayerSave = { slot, name ->
+                                vm.setPlayerName(levelIdx, slot, name)
+                            },
+                            onPlayerNext = { slot ->
+                                when {
+                                    slot < 2 -> playerFocusRequesters[levelIdx * 3 + slot + 1]
+                                        .requestFocus()
+                                    levelIdx < 3 -> levelFocusRequesters[levelIdx + 1]
+                                        .requestFocus()
+                                }
+                            },
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
             }
 
             TextButton(
@@ -282,6 +297,7 @@ private fun BouncyRandomButton(enabled: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun LevelCard(
+    modifier: Modifier = Modifier,
     levelIndex: Int,
     levelName: String,
     players: List<String>,
@@ -297,18 +313,18 @@ private fun LevelCard(
     val tick = saveTick
     var levelText by remember(levelName) { mutableStateOf(levelName) }
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = CardSurface),
         shape = RoundedCornerShape(16.dp),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             TextField(
                 value = levelText,
                 onValueChange = { levelText = it },
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(
                     color = Color.White,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -394,11 +410,9 @@ private fun PlayerSlot(
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            placeholder = { Text("اسم اللاعب", color = MutedText) },
+            placeholder = { Text("اسم اللاعب", color = MutedText, fontSize = 13.sp) },
             singleLine = true,
-            leadingIcon = {
-                Icon(Icons.Filled.Person, contentDescription = null, tint = MutedText)
-            },
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
             keyboardOptions = KeyboardOptions(
                 imeAction = if (isLast) ImeAction.Done else ImeAction.Next,
             ),
