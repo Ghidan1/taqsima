@@ -48,20 +48,18 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Publish release v1.2.0
+      - name: Publish release v1.2.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.0
-          name: Taqsima v1.2.0 — تقسيمة
+          tag_name: v1.2.1
+          name: Taqsima v1.2.1 — تقسيمة
           body: |
-            تقسيمة v1.2.0:
+            تقسيمة v1.2.1:
 
-            - ألوان وحركات وتجربة استخدام محسنة.
-            - لكل مستوى لون مميز، والأسماء المكررة بتتلون بالأحمر فورًا.
-            - زرار "لصق قائمة" بيملا الأسماء من الحافظة.
-            - تبديل لاعبين باللمس في شاشة النتائج.
+            - إصلاح: التنقل بين الخانات بقى بين اللاعبين بس.
+            - زرار التالي من آخر لاعب في مستوى بينقلك لأول لاعب في المستوى اللي بعده، مش لاسم المستوى.
 
-            بيتثبت فوق v1.1.0 والأسماء المحفوظة بتفضل زي ما هي.
+            بيتثبت فوق v1.2.0 والأسماء المحفوظة بتفضل زي ما هي.
           files: |
             app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true

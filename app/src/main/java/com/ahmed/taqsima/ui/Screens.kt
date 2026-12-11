@@ -265,7 +265,7 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                                 when {
                                     slot < 2 -> playerFocusRequesters[levelIdx * 3 + slot + 1]
                                         .requestFocus()
-                                    levelIdx < 3 -> levelFocusRequesters[levelIdx + 1]
+                                    levelIdx < 3 -> playerFocusRequesters[(levelIdx + 1) * 3]
                                         .requestFocus()
                                 }
                             },
