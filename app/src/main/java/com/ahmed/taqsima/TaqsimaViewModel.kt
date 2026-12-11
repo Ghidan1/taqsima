@@ -66,6 +66,33 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         saveTick++
     }
 
+    /** Live draft update while typing: raw state only, no persist/pop yet. */
+    fun updatePlayerDraft(level: Int, slot: Int, name: String) {
+        if (players[level][slot] == name) return
+        players = players.mapIndexed { l, list ->
+            if (l == level) list.toMutableList().also { it[slot] = name } else list
+        }
+    }
+
+    /**
+     * Fill up to 12 names in order (level 1 slots, then level 2, ...).
+     * Returns how many names were placed. Persists trimmed values.
+     */
+    fun fillFromNames(names: List<String>): Int {
+        val clean = names.map { it.trim() }.filter { it.isNotEmpty() }.take(12)
+        if (clean.isEmpty()) return 0
+        val updated = players.map { it.toMutableList() }
+        clean.forEachIndexed { index, name ->
+            val level = index / 3
+            val slot = index % 3
+            updated[level][slot] = name
+            store.setPlayerName(level, slot, name)
+        }
+        players = updated.map { it.toList() }
+        saveTick++
+        return clean.size
+    }
+
     fun clearAll() {
         drawJob?.cancel()
         drawJob = null
@@ -77,9 +104,20 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** True when a level contains the same (trimmed) name twice. */
-    fun hasDuplicates(): Boolean = players.any { level ->
-        val names = level.map { it.trim() }.filter { it.isNotEmpty() }
-        names.size != names.distinct().size
+    fun hasDuplicates(): Boolean = duplicateSlots().isNotEmpty()
+
+    /** (level, slot) pairs whose trimmed name repeats inside their level. */
+    fun duplicateSlots(): Set<Pair<Int, Int>> {
+        val result = mutableSetOf<Pair<Int, Int>>()
+        players.forEachIndexed { level, names ->
+            val trimmed = names.map { it.trim() }
+            trimmed.forEachIndexed { slot, name ->
+                if (name.isNotEmpty() && trimmed.count { it == name } > 1) {
+                    result += level to slot
+                }
+            }
+        }
+        return result
     }
 
     fun allFilled(): Boolean =
@@ -93,14 +131,53 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.DRAWING
         drawJob = viewModelScope.launch {
             val pool = snapshot.flatten()
+            val durationMs = 1200L
             val start = System.currentTimeMillis()
-            while (System.currentTimeMillis() - start < 1000) {
+            while (true) {
+                val elapsed = System.currentTimeMillis() - start
+                if (elapsed >= durationMs) break
                 drawPreview = List(12) { pool.random() }
-                delay(70)
+                // Ease-out lottery: cycle fast, then decelerate to a stop.
+                val progress = (elapsed.toFloat() / durationMs).coerceIn(0f, 1f)
+                val interval = (70f + 180f * progress * progress).toLong()
+                delay(interval)
             }
             suggestions = generateSuggestions(snapshot)
             screen = Screen.RESULTS
         }
+    }
+
+    /**
+     * Swap two players inside one suggestion. Only same-level players may
+     * swap (across teams), so every team keeps one player per level.
+     * Returns true when the swap happened.
+     */
+    fun swapPlayers(
+        suggestionIdx: Int,
+        teamA: Int,
+        playerA: Int,
+        teamB: Int,
+        playerB: Int,
+    ): Boolean {
+        val suggestion = suggestions.getOrNull(suggestionIdx) ?: return false
+        val a = suggestion.getOrNull(teamA)?.getOrNull(playerA) ?: return false
+        val b = suggestion.getOrNull(teamB)?.getOrNull(playerB) ?: return false
+        if (teamA == teamB || a.levelIndex != b.levelIndex) return false
+        val updatedSuggestion = suggestion.mapIndexed { teamIdx, team ->
+            team.mapIndexed { playerIdx, player ->
+                when {
+                    teamIdx == teamA && playerIdx == playerA ->
+                        player.copy(name = b.name)
+                    teamIdx == teamB && playerIdx == playerB ->
+                        player.copy(name = a.name)
+                    else -> player
+                }
+            }
+        }
+        suggestions = suggestions.mapIndexed { idx, item ->
+            if (idx == suggestionIdx) updatedSuggestion else item
+        }
+        return true
     }
 
     fun backToSetup() {

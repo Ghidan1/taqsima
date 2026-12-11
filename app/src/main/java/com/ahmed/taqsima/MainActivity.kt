@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
-                        color = Color(0xFF0F1420),
+                        color = Color(0xFF0F172A),
                     ) {
                         AnimatedContent(
                             targetState = vm.screen,

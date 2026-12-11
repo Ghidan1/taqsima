@@ -6,6 +6,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -15,6 +16,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,9 +70,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -97,7 +103,7 @@ fun BallLogo(logoSize: Dp = 48.dp) {
         modifier = Modifier
             .size(logoSize)
             .clip(RoundedCornerShape(14.dp))
-            .background(TealAccent),
+            .background(PitchGreen),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.fillMaxSize(0.8f)) {
@@ -126,14 +132,30 @@ fun BallLogo(logoSize: Dp = 48.dp) {
 }
 
 @Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedTextColor = Color.White,
-    unfocusedTextColor = Color(0xFFE2E8F0),
-    focusedContainerColor = DpadSurface,
-    unfocusedContainerColor = DpadSurface,
-    focusedBorderColor = TealAccent,
-    unfocusedBorderColor = ButtonBorder,
-    cursorColor = TealAccent,
+private fun fieldColors(
+    accent: Color,
+    isDuplicate: Boolean,
+    isFocused: Boolean,
+) = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = TextPrimary,
+    unfocusedTextColor = TextPrimary,
+    focusedContainerColor = AppBackground,
+    unfocusedContainerColor = AppBackground,
+    focusedBorderColor = animateColorAsState(
+        targetValue = if (isDuplicate) ErrorColor else accent,
+        animationSpec = tween(220),
+        label = "fieldBorder",
+    ).value,
+    unfocusedBorderColor = animateColorAsState(
+        targetValue = when {
+            isDuplicate -> ErrorColor
+            isFocused -> accent
+            else -> ElevatedSurface
+        },
+        animationSpec = tween(220),
+        label = "fieldBorderIdle",
+    ).value,
+    cursorColor = accent,
     focusedPlaceholderColor = MutedText,
     unfocusedPlaceholderColor = MutedText,
 )
@@ -148,9 +170,11 @@ fun SetupScreen(vm: TaqsimaViewModel) {
     val scope = rememberCoroutineScope()
     val levelFocusRequesters = remember { List(4) { FocusRequester() } }
     val playerFocusRequesters = remember { List(12) { FocusRequester() } }
+    val clipboard = LocalClipboardManager.current
+    val duplicateSlots = vm.duplicateSlots()
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = Color(0xFF0F1420),
+        containerColor = AppBackground,
     ) { padding ->
         Column(
             modifier = Modifier
@@ -165,8 +189,8 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "تقسيمة",
-                        color = Color.White,
-                        fontSize = 22.sp,
+                        color = TextPrimary,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
@@ -180,8 +204,8 @@ fun SetupScreen(vm: TaqsimaViewModel) {
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "سجّل أسماء اللعيبة في المستويات",
-                color = Color.White,
-                fontSize = 16.sp,
+                color = TextPrimary,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
@@ -200,11 +224,27 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                 ) {
                     rowLevels.forEachIndexed { colIdx, levelName ->
                         val levelIdx = rowIdx * 2 + colIdx
-                        LevelCard(
+                        var cardVisible by remember(levelIdx) { mutableStateOf(false) }
+                        LaunchedEffect(levelIdx) { cardVisible = true }
+                        AnimatedVisibility(
+                            visible = cardVisible,
                             modifier = Modifier.weight(1f),
+                            enter = fadeIn(
+                                animationSpec = tween(380, delayMillis = levelIdx * 90),
+                            ) + slideInVertically(
+                                initialOffsetY = { it / 4 },
+                                animationSpec = tween(420, delayMillis = levelIdx * 90),
+                            ),
+                        ) {
+                        LevelCard(
+                            modifier = Modifier.fillMaxWidth(),
                             levelIndex = levelIdx,
                             levelName = levelName,
                             players = vm.players[levelIdx],
+                            duplicateSlots = duplicateSlots
+                                .filter { it.first == levelIdx }
+                                .map { it.second }
+                                .toSet(),
                             saveTick = vm.saveTick,
                             levelFocusRequester = levelFocusRequesters[levelIdx],
                             playerFocusRequesters = playerFocusRequesters.subList(
@@ -218,6 +258,9 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                             onPlayerSave = { slot, name ->
                                 vm.setPlayerName(levelIdx, slot, name)
                             },
+                            onPlayerDraft = { slot, name ->
+                                vm.updatePlayerDraft(levelIdx, slot, name)
+                            },
                             onPlayerNext = { slot ->
                                 when {
                                     slot < 2 -> playerFocusRequesters[levelIdx * 3 + slot + 1]
@@ -227,23 +270,58 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                                 }
                             },
                         )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            TextButton(
-                onClick = { vm.clearAll() },
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Delete, contentDescription = null, tint = Color(0xFFF87171))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = "مسح كل الأسماء", color = Color(0xFFF87171))
+                TextButton(
+                    onClick = {
+                        val pasted = clipboard.getText()?.text.orEmpty()
+                        val names = pasted
+                            .split(Regex("[\\n\\r,،;؛]+"))
+                            .map { raw ->
+                                raw.trim()
+                                    .replace(Regex("^[0-9٠-٩]+[\\).\\-]\\s*"), "")
+                                    .replace(Regex("^[-•*]\\s*"), "")
+                                    .trim()
+                            }
+                            .filter { it.isNotEmpty() }
+                        val filled = vm.fillFromNames(names)
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                if (filled > 0) {
+                                    "اتملت $filled أسماء من الحافظة"
+                                } else {
+                                    "الحافظة فاضية — انسخ قائمة أسماء الأول"
+                                }
+                            )
+                        }
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(text = "لصق قائمة", color = TealAccent, fontWeight = FontWeight.Bold)
+                }
+                TextButton(
+                    onClick = { vm.clearAll() },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Filled.Delete, contentDescription = null, tint = ErrorColor)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "مسح كل الأسماء", color = ErrorColor)
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
             BouncyRandomButton(
                 enabled = true,
+                ready = vm.allFilled(),
                 onClick = {
                     if (vm.allFilled()) {
                         vm.startDraw()
@@ -265,16 +343,39 @@ fun SetupScreen(vm: TaqsimaViewModel) {
     }
 }
 
-/** The big random button — squashes with a spring when pressed. */
+/**
+ * The big random button — squashes with a spring when pressed, and gently
+ * pulses with a green glow once all 12 names are ready.
+ */
 @Composable
-private fun BouncyRandomButton(enabled: Boolean, onClick: () -> Unit) {
+private fun BouncyRandomButton(
+    enabled: Boolean,
+    ready: Boolean = false,
+    onClick: () -> Unit,
+) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.93f else 1f,
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
         animationSpec = spring(dampingRatio = 0.4f, stiffness = 500f),
         label = "press",
     )
+    val infinite = rememberInfiniteTransition(label = "readyPulse")
+    val pulse by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = if (ready) 1.025f else 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(750),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pulse",
+    )
+    val glow by animateFloatAsState(
+        targetValue = if (ready) 14f else 0f,
+        animationSpec = tween(350),
+        label = "glow",
+    )
+    val scale = pressScale * pulse
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -282,9 +383,15 @@ private fun BouncyRandomButton(enabled: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(60.dp)
+            .shadow(
+                elevation = glow.dp,
+                shape = RoundedCornerShape(16.dp),
+                ambientColor = PitchGreen,
+                spotColor = PitchGreen,
+            )
             .graphicsLayer(scaleX = scale, scaleY = scale),
         colors = ButtonDefaults.buttonColors(
-            containerColor = TealAccent,
+            containerColor = PitchGreen,
             contentColor = TealDarkText,
         ),
         shape = RoundedCornerShape(16.dp),
@@ -301,62 +408,100 @@ private fun LevelCard(
     levelIndex: Int,
     levelName: String,
     players: List<String>,
+    duplicateSlots: Set<Int>,
     saveTick: Int,
     levelFocusRequester: FocusRequester,
     playerFocusRequesters: List<FocusRequester>,
     onLevelNameChange: (String) -> Unit,
     onLevelNext: () -> Unit,
     onPlayerSave: (Int, String) -> Unit,
+    onPlayerDraft: (Int, String) -> Unit,
     onPlayerNext: (Int) -> Unit,
 ) {
     @Suppress("UNUSED_VARIABLE")
     val tick = saveTick
-    var levelText by remember(levelName) { mutableStateOf(levelName) }
+    val accent = LevelAccents[levelIndex % LevelAccents.size]
+    var levelText by remember { mutableStateOf(levelName) }
+    var levelFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(levelName) {
+        if (!levelFocused && levelText != levelName) levelText = levelName
+    }
+    val levelScale by animateFloatAsState(
+        targetValue = if (levelFocused) 1.02f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 450f),
+        label = "levelFocusScale",
+    )
     Card(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = CardSurface),
         shape = RoundedCornerShape(16.dp),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            TextField(
-                value = levelText,
-                onValueChange = { levelText = it },
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(
-                    onNext = {
-                        onLevelNameChange(levelText)
-                        onLevelNext()
-                    },
-                ),
+        Column {
+            // Per-level accent strip across the top of the card.
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .focusRequester(levelFocusRequester)
-                    .onFocusChanged { if (!it.isFocused) onLevelNameChange(levelText) },
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    cursorColor = TealAccent,
-                ),
+                    .height(3.dp)
+                    .background(accent),
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            players.forEachIndexed { slot, name ->
-                PlayerSlot(
-                    name = name,
-                    staggerDelay = (levelIndex * 3 + slot) * 45,
-                    focusRequester = playerFocusRequesters[slot],
-                    isLast = levelIndex == 3 && slot == 2,
-                    onSave = { onPlayerSave(slot, it) },
-                    onNext = { onPlayerNext(slot) },
-                )
-                if (slot < 2) Spacer(modifier = Modifier.height(8.dp))
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(accent),
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    TextField(
+                        value = levelText,
+                        onValueChange = { levelText = it },
+                        singleLine = true,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            color = accent,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(
+                            onNext = {
+                                onLevelNameChange(levelText)
+                                onLevelNext()
+                            },
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .focusRequester(levelFocusRequester)
+                            .graphicsLayer(scaleX = levelScale, scaleY = levelScale)
+                            .onFocusChanged {
+                                levelFocused = it.isFocused
+                                if (!it.isFocused) onLevelNameChange(levelText)
+                            },
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            focusedIndicatorColor = accent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            cursorColor = accent,
+                        ),
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                players.forEachIndexed { slot, name ->
+                    PlayerSlot(
+                        name = name,
+                        accent = accent,
+                        isDuplicate = slot in duplicateSlots,
+                        staggerDelay = (levelIndex * 3 + slot) * 45,
+                        focusRequester = playerFocusRequesters[slot],
+                        isLast = levelIndex == 3 && slot == 2,
+                        onSave = { onPlayerSave(slot, it) },
+                        onDraft = { onPlayerDraft(slot, it) },
+                        onNext = { onPlayerNext(slot) },
+                    )
+                    if (slot < 2) Spacer(modifier = Modifier.height(8.dp))
+                }
             }
         }
     }
@@ -370,20 +515,38 @@ private fun LevelCard(
 @Composable
 private fun PlayerSlot(
     name: String,
+    accent: Color,
+    isDuplicate: Boolean,
     staggerDelay: Int,
     focusRequester: FocusRequester,
     isLast: Boolean,
     onSave: (String) -> Unit,
+    onDraft: (String) -> Unit,
     onNext: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
-    var text by remember(name) { mutableStateOf(name) }
+    var text by remember { mutableStateOf(name) }
+    var committed by remember { mutableStateOf(name) }
+    var isFocused by remember { mutableStateOf(false) }
+    // External changes (paste / clear) sync in when not typing here.
+    LaunchedEffect(name) {
+        if (!isFocused && text != name) {
+            text = name
+            committed = name
+        }
+    }
     var popped by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
+    val popScale by animateFloatAsState(
         targetValue = if (popped) 1.09f else 1f,
         animationSpec = spring(dampingRatio = 0.35f, stiffness = 500f),
         label = "pop",
     )
+    val focusScale by animateFloatAsState(
+        targetValue = if (isFocused) 1.02f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 450f),
+        label = "focusScale",
+    )
+    val scale = popScale * focusScale
     LaunchedEffect(popped) {
         if (popped) {
             delay(160)
@@ -391,8 +554,9 @@ private fun PlayerSlot(
         }
     }
     fun commit() {
-        if (text != name) {
+        if (text != committed) {
             onSave(text)
+            committed = text
             popped = true
         }
     }
@@ -409,7 +573,10 @@ private fun PlayerSlot(
     ) {
         OutlinedTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = {
+                text = it
+                onDraft(it)
+            },
             placeholder = { Text("اسم اللاعب", color = MutedText, fontSize = 13.sp) },
             singleLine = true,
             textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
@@ -428,10 +595,18 @@ private fun PlayerSlot(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 56.dp)
                 .focusRequester(focusRequester)
                 .graphicsLayer(scaleX = scale, scaleY = scale)
-                .onFocusChanged { if (!it.isFocused) commit() },
-            colors = fieldColors(),
+                .onFocusChanged {
+                    isFocused = it.isFocused
+                    if (!it.isFocused) commit()
+                },
+            colors = fieldColors(
+                accent = accent,
+                isDuplicate = isDuplicate,
+                isFocused = isFocused,
+            ),
             shape = RoundedCornerShape(12.dp),
         )
     }
@@ -455,7 +630,7 @@ fun DrawingScreen(vm: TaqsimaViewModel) {
     )
     var progress by remember { mutableStateOf(0f) }
     LaunchedEffect(Unit) {
-        animate(0f, 1f, animationSpec = tween(1000, easing = LinearEasing)) { v, _ ->
+        animate(0f, 1f, animationSpec = tween(1200, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { v, _ ->
             progress = v
         }
     }
@@ -472,7 +647,7 @@ fun DrawingScreen(vm: TaqsimaViewModel) {
         Spacer(modifier = Modifier.height(24.dp))
         Text(
             text = "جارِ السحب…",
-            color = Color.White,
+            color = TextPrimary,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
         )
@@ -496,13 +671,13 @@ fun DrawingScreen(vm: TaqsimaViewModel) {
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(DpadSurface)
+                                .background(ElevatedSurface)
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = n,
-                                color = Color(0xFFE2E8F0),
+                                color = TextPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center,
@@ -518,8 +693,8 @@ fun DrawingScreen(vm: TaqsimaViewModel) {
         LinearProgressIndicator(
             progress = { progress },
             modifier = Modifier.fillMaxWidth(0.7f),
-            color = TealAccent,
-            trackColor = DpadSurface,
+            color = PitchGreen,
+            trackColor = ElevatedSurface,
         )
     }
 }
@@ -535,6 +710,9 @@ fun ResultsScreen(
     onRedraw: () -> Unit,
     onBack: () -> Unit,
 ) {
+    // Tap-to-swap selection: (suggestion, team, player).
+    var selected by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
+    LaunchedEffect(vm.suggestions) { selected = null }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -543,14 +721,14 @@ fun ResultsScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
-                Icon(Icons.Filled.ArrowBack, contentDescription = "رجوع", tint = Color.White)
+                Icon(Icons.Filled.ArrowBack, contentDescription = "رجوع", tint = TextPrimary)
             }
             BallLogo(40.dp)
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "النتائج",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -565,22 +743,54 @@ fun ResultsScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "للتبديل: دوس على لاعب وبعدين لاعب من نفس المستوى في فرقة تانية",
+            color = MutedText,
+            fontSize = 12.sp,
+        )
         Spacer(modifier = Modifier.height(12.dp))
 
         vm.suggestions.forEachIndexed { suggestionIdx, suggestion ->
             AnimatedVisibility(
                 visible = true,
                 enter = fadeIn(
-                    animationSpec = tween(350, delayMillis = suggestionIdx * 200),
+                    animationSpec = tween(350, delayMillis = suggestionIdx * 120),
                 ) + slideInVertically(
-                    initialOffsetY = { it / 2 },
-                    animationSpec = tween(400, delayMillis = suggestionIdx * 200),
+                    initialOffsetY = { it / 3 },
+                    animationSpec = tween(420, delayMillis = suggestionIdx * 120),
+                ) + scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = spring(
+                        dampingRatio = 0.45f,
+                        stiffness = 420f,
+                    ),
                 ),
             ) {
                 SuggestionCard(
                     suggestionIdx = suggestionIdx,
                     suggestion = suggestion,
                     levelNames = vm.levelNames,
+                    selected = selected,
+                    onPlayerTap = { teamIdx, playerIdx ->
+                        val current = selected
+                        if (current == null) {
+                            selected = Triple(suggestionIdx, teamIdx, playerIdx)
+                        } else if (
+                            current.first == suggestionIdx &&
+                            vm.swapPlayers(
+                                suggestionIdx,
+                                current.second,
+                                current.third,
+                                teamIdx,
+                                playerIdx,
+                            )
+                        ) {
+                            selected = null
+                        } else {
+                            selected = Triple(suggestionIdx, teamIdx, playerIdx)
+                        }
+                    },
                     onShare = { onShare(suggestionIdx) },
                 )
             }
@@ -597,6 +807,8 @@ private fun SuggestionCard(
     suggestionIdx: Int,
     suggestion: List<List<TeamPlayer>>,
     levelNames: List<String>,
+    selected: Triple<Int, Int, Int>?,
+    onPlayerTap: (Int, Int) -> Unit,
     onShare: () -> Unit,
 ) {
     Card(
@@ -608,7 +820,7 @@ private fun SuggestionCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "الاقتراح ${suggestionIdx + 1}",
-                    color = Color.White,
+                    color = TextPrimary,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
@@ -622,7 +834,11 @@ private fun SuggestionCard(
                     teamIdx = teamIdx,
                     team = team,
                     levelNames = levelNames,
-                    baseDelay = suggestionIdx * 200 + teamIdx * 130,
+                    baseDelay = suggestionIdx * 120 + teamIdx * 110,
+                    selectedPlayer = selected
+                        ?.takeIf { it.first == suggestionIdx && it.second == teamIdx }
+                        ?.third,
+                    onPlayerTap = { playerIdx -> onPlayerTap(teamIdx, playerIdx) },
                 )
                 if (teamIdx < 2) Spacer(modifier = Modifier.height(10.dp))
             }
@@ -636,6 +852,8 @@ private fun TeamSection(
     team: List<TeamPlayer>,
     levelNames: List<String>,
     baseDelay: Int,
+    selectedPlayer: Int?,
+    onPlayerTap: (Int) -> Unit,
 ) {
     val color = TeamColors[teamIdx % TeamColors.size]
     Column {
@@ -674,11 +892,22 @@ private fun TeamSection(
                     animationSpec = spring(dampingRatio = 0.5f, stiffness = 450f),
                 ),
             ) {
+                val isSelected = selectedPlayer == playerIdx
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(DpadSurface)
+                        .background(
+                            if (isSelected) color.copy(alpha = 0.22f)
+                            else ElevatedSurface
+                        )
+                        .border(
+                            width = if (isSelected) 1.5.dp else 0.dp,
+                            color = if (isSelected) color else Color.Transparent,
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                        .clickable { onPlayerTap(playerIdx) }
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -691,15 +920,16 @@ private fun TeamSection(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = player.name,
-                        color = Color.White,
+                        color = TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = levelNames.getOrElse(player.levelIndex) { "" },
-                        color = MutedText,
+                        color = LevelAccents[player.levelIndex % LevelAccents.size],
                         fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
