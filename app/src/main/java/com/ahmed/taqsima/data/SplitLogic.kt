@@ -19,7 +19,13 @@ fun generateSuggestions(
     levels: List<List<String>>,
     count: Int = 3,
 ): List<Suggestion> {
-    val seen = mutableSetOf<String>()
+    require(levels.size == 4 && levels.all { it.size == 3 }) {
+        "Taqsima needs exactly 4 levels of 3 players"
+    }
+    // Structural dedupe key: a set of teams, each team a sorted list of
+    // (levelIndex, name) pairs — no string joining, so names containing
+    // commas/pipes can never make two different splits collide.
+    val seen = mutableSetOf<Set<List<Pair<Int, String>>>>()
     val out = mutableListOf<Suggestion>()
     var guard = 0
     while (out.size < count && guard < 500) {
@@ -29,9 +35,11 @@ fun generateSuggestions(
             (0..3).map { l -> TeamPlayer(shuffled[l][t], l) }
         }
         val key = teams
-            .map { team -> team.map { it.name }.sorted().joinToString(",") }
-            .sorted()
-            .joinToString("|")
+            .map { team ->
+                team.map { it.levelIndex to it.name }
+                    .sortedWith(compareBy({ it.first }, { it.second }))
+            }
+            .toSet()
         if (seen.add(key)) out.add(teams)
     }
     return out
@@ -47,7 +55,7 @@ fun formatSuggestionText(
     sb.append("تقسيمة — الاقتراح ${index + 1}\n")
     suggestion.forEachIndexed { teamIdx, team ->
         sb.append("\nفرقة ${teamIdx + 1}: ")
-        sb.append(team.joinToString("، ") { "${it.name} (${levelNames[it.levelIndex]})" })
+        sb.append(team.joinToString("، ") { "${it.name} (${levelNames.getOrElse(it.levelIndex) { "" }})" })
     }
     sb.append("\n\nمن تطبيق تقسيمة")
     return sb.toString()

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.ahmed.taqsima.data.LocalStore
 import com.ahmed.taqsima.data.Suggestion
 import com.ahmed.taqsima.data.generateSuggestions
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -33,6 +34,9 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
     var drawPreview by mutableStateOf<List<String>>(emptyList())
         private set
 
+    /** The running lottery draw, so it can be cancelled (back / clear). */
+    private var drawJob: Job? = null
+
     /** Bumps every time a name is saved — drives the slot pop animation. */
     var saveTick by mutableStateOf(0)
         private set
@@ -46,22 +50,25 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadPlayers(): List<List<String>> =
         (0..3).map { l -> (0..2).map { s -> store.playerName(l, s) } }
 
+    // Raw text stays in UI state (so a trailing space survives while typing
+    // a two-word name); trim() is applied only when persisting/validating.
     fun setLevelName(index: Int, name: String) {
+        levelNames = levelNames.toMutableList().also { it[index] = name }
         val clean = name.trim().ifBlank { defaultLevelNames[index] }
-        levelNames = levelNames.toMutableList().also { it[index] = clean }
         store.setLevelName(index, clean)
     }
 
     fun setPlayerName(level: Int, slot: Int, name: String) {
-        val trimmed = name.trim()
         players = players.mapIndexed { l, list ->
-            if (l == level) list.toMutableList().also { it[slot] = trimmed } else list
+            if (l == level) list.toMutableList().also { it[slot] = name } else list
         }
-        store.setPlayerName(level, slot, trimmed)
+        store.setPlayerName(level, slot, name.trim())
         saveTick++
     }
 
     fun clearAll() {
+        drawJob?.cancel()
+        drawJob = null
         store.clearAll()
         levelNames = defaultLevelNames
         players = List(4) { List(3) { "" } }
@@ -69,25 +76,36 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.SETUP
     }
 
-    fun allFilled(): Boolean = players.all { level -> level.all { it.isNotBlank() } }
+    /** True when a level contains the same (trimmed) name twice. */
+    fun hasDuplicates(): Boolean = players.any { level ->
+        val names = level.map { it.trim() }.filter { it.isNotEmpty() }
+        names.size != names.distinct().size
+    }
+
+    fun allFilled(): Boolean =
+        players.all { level -> level.all { it.isNotBlank() } } && !hasDuplicates()
 
     /** The fun part: ~1 second of lottery shuffling, then the results appear. */
     fun startDraw() {
-        if (!allFilled()) return
+        if (screen == Screen.DRAWING || !allFilled()) return
+        // Snapshot (trimmed) so edits/clears during the draw can't leak in.
+        val snapshot = players.map { level -> level.map { it.trim() } }
         screen = Screen.DRAWING
-        viewModelScope.launch {
-            val pool = players.flatten()
+        drawJob = viewModelScope.launch {
+            val pool = snapshot.flatten()
             val start = System.currentTimeMillis()
             while (System.currentTimeMillis() - start < 1000) {
                 drawPreview = List(12) { pool.random() }
                 delay(70)
             }
-            suggestions = generateSuggestions(players)
+            suggestions = generateSuggestions(snapshot)
             screen = Screen.RESULTS
         }
     }
 
     fun backToSetup() {
+        drawJob?.cancel()
+        drawJob = null
         screen = Screen.SETUP
     }
 }

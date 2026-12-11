@@ -215,7 +215,13 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                         vm.startDraw()
                     } else {
                         scope.launch {
-                            snackbarHostState.showSnackbar("لازم تملا الـ 12 اسم الأول")
+                            snackbarHostState.showSnackbar(
+                                if (vm.hasDuplicates()) {
+                                    "فيه أسماء مكررة في نفس المستوى — غيّر واحد منهم"
+                                } else {
+                                    "لازم تملا الـ 12 اسم الأول"
+                                }
+                            )
                         }
                     }
                 },
@@ -333,7 +339,7 @@ private fun PlayerSlot(
         }
     }
     fun commit() {
-        if (text.trim() != name) {
+        if (text != name) {
             onSave(text)
             popped = true
         }
@@ -629,7 +635,7 @@ private fun TeamSection(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = levelNames[player.levelIndex],
+                        text = levelNames.getOrElse(player.levelIndex) { "" },
                         color = MutedText,
                         fontSize = 12.sp,
                     )
