@@ -31,7 +31,7 @@ jobs:
           gradle-version: 8.9
 
       - name: Build debug APK
-        run: gradle assembleDebug --stacktrace
+        run: gradle testDebugUnitTest assembleDebug --stacktrace
 
       - name: Verify APK
         run: |
@@ -39,6 +39,8 @@ jobs:
           ls -lh "$APK"
           AAPT="$ANDROID_HOME/build-tools/34.0.0/aapt2"
           "$AAPT" dump badging "$APK" | grep -E "^(package|application|launchable-activity)"
+          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c -v 4 "$APK" | tail -2
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose "$APK" | head -5
           sha256sum "$APK"
 
       - name: Upload APK
@@ -48,18 +50,21 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Publish release v1.2.1
+      - name: Publish release v2.0.0
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.1
-          name: Taqsima v1.2.1 — تقسيمة
+          tag_name: v2.0.0
+          name: Taqsima v2.0.0 — تقسيمة
           body: |
-            تقسيمة v1.2.1:
+            تقسيمة v2.0.0 — باقة الماتش + حساب الملعب:
 
-            - إصلاح: التنقل بين الخانات بقى بين اللاعبين بس.
-            - زرار التالي من آخر لاعب في مستوى بينقلك لأول لاعب في المستوى اللي بعده، مش لاسم المستوى.
+            - حضور وغياب لكل لاعب، ضيف جديد، وعدد فرق متغير (2/3/4) وعدد لاعبين مش لازم 12.
+            - مؤشر قوة لكل فريق، وقيود «مع بعض» / «مش مع بعض» (دوس مطوّل على لاعبين) مع إعادة قرعة الباقي.
+            - يوم الماتش: عداد بوقت قابل للتعديل، نتيجة لكل فريق، الفائز يكمل والخسران يطلع، حفظ النتيجة في السجل، وتصويت نجم الماتش.
+            - حساب الملعب: سعر الساعة × ساعات لعبنا بالظبط (كسور ودقائق)، نصيب كل فرد، مين دفع ومين لسه عليه، دفع جزئي، استثناء ضيف، ومشاركة الحساب كنص.
+            - سجل تاريخي بالماتشات والنتائج ونجوم الماتشات.
 
-            بيتثبت فوق v1.2.0 والأسماء المحفوظة بتفضل زي ما هي.
+            بيتثبت فوق v1.2.1 والأسماء المحفوظة بتفضل زي ما هي. كله محلي على الموبايل، من غير نت ولا صلاحيات جديدة.
           files: |
             app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true

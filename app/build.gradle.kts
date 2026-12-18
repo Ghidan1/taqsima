@@ -12,8 +12,8 @@ android {
         applicationId = "com.ahmed.taqsima"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.2.1"
+        versionCode = 7
+        versionName = "2.0.0"
     }
 
     buildTypes {
@@ -57,4 +57,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core:1.7.5")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    testImplementation("junit:junit:4.13.2")
 }

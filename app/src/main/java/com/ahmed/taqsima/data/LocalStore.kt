@@ -25,7 +25,27 @@ class LocalStore(context: Context) {
         prefs.edit().putString("player_${level}_$slot", name).apply()
     }
 
+    /** Clears only the saved names (button label: مسح كل الأسماء). */
     fun clearAll() {
-        prefs.edit().clear().apply()
+        val editor = prefs.edit()
+        for (i in 0..3) {
+            editor.remove("level_name_$i")
+            for (slot in 0..2) editor.remove("player_${i}_$slot")
+        }
+        editor.apply()
+    }
+
+    // --- v2.0 generic key/value for attendance, payments, history, session ---
+    fun getString(key: String, default: String = ""): String =
+        prefs.getString(key, default) ?: default
+
+    fun putString(key: String, value: String) {
+        prefs.edit().putString(key, value).apply()
+    }
+
+    fun getInt(key: String, default: Int = 0): Int = prefs.getInt(key, default)
+
+    fun putInt(key: String, value: Int) {
+        prefs.edit().putInt(key, value).apply()
     }
 }

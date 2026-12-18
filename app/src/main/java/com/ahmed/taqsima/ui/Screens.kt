@@ -18,6 +18,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -87,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ahmed.taqsima.TaqsimaViewModel
 import com.ahmed.taqsima.data.TeamPlayer
+import com.ahmed.taqsima.data.teamStrength
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -201,6 +204,14 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                 }
             }
 
+            if (vm.editingNames) {
+                TextButton(
+                    onClick = { vm.setEditingNames(false) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Text(text = "رجوع للحضور", color = TealAccent, fontWeight = FontWeight.Bold)
+                }
+            }
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "سجّل أسماء اللعيبة في المستويات",
@@ -712,6 +723,8 @@ fun ResultsScreen(
 ) {
     // Tap-to-swap selection: (suggestion, team, player).
     var selected by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
+    // Two tapped player names waiting for a together/apart choice.
+    var constraintPick by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(vm.suggestions) { selected = null }
     Column(
         modifier = Modifier
@@ -733,7 +746,7 @@ fun ResultsScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "٣ اقتراحات — اختار اللي يعجبك وشاركها",
+                    text = "اقتراحات متوازنة — اختار اللي يعجبك والعب بيه",
                     color = MutedText,
                     fontSize = 13.sp,
                 )
@@ -749,6 +762,77 @@ fun ResultsScreen(
             color = MutedText,
             fontSize = 12.sp,
         )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = if (constraintPick.isEmpty()) {
+                "لقيود مع بعض / مش مع بعض: دوس مطوّل على لاعبين"
+            } else {
+                "اخترت: ${constraintPick.joinToString(" + ")} — دوس مع بعض أو مش مع بعض"
+            },
+            color = TealAccent,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        if (constraintPick.size == 2) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = {
+                        vm.addConstraint(constraintPick[0], constraintPick[1], together = true)
+                        constraintPick = emptyList()
+                        vm.redrawWithConstraints()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF7C3AED),
+                        contentColor = Color.White,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    Text("مع بعض", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+                Button(
+                    onClick = {
+                        vm.addConstraint(constraintPick[0], constraintPick[1], together = false)
+                        constraintPick = emptyList()
+                        vm.redrawWithConstraints()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFBE185D),
+                        contentColor = Color.White,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(48.dp),
+                ) {
+                    Text("مش مع بعض", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+            }
+        }
+        if (vm.togetherPairs.isNotEmpty() || vm.apartPairs.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            vm.togetherPairs.forEach { pair ->
+                ConstraintRow("مع بعض: ${pair.first} + ${pair.second}", Color(0xFF7C3AED)) {
+                    vm.removeConstraint(pair, together = true)
+                }
+            }
+            vm.apartPairs.forEach { pair ->
+                ConstraintRow("مش مع بعض: ${pair.first} ✕ ${pair.second}", Color(0xFFBE185D)) {
+                    vm.removeConstraint(pair, together = false)
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Button(
+                onClick = { vm.redrawWithConstraints() },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFF59E0B),
+                    contentColor = Color(0xFF451A03),
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+            ) {
+                Text("إعادة قرعة الباقي", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+        }
         Spacer(modifier = Modifier.height(12.dp))
 
         vm.suggestions.forEachIndexed { suggestionIdx, suggestion ->
@@ -792,6 +876,15 @@ fun ResultsScreen(
                         }
                     },
                     onShare = { onShare(suggestionIdx) },
+                    onPlayerLongPress = { name ->
+                        constraintPick = when {
+                            name in constraintPick -> constraintPick - name
+                            constraintPick.size >= 2 -> listOf(name)
+                            else -> constraintPick + name
+                        }
+                    },
+                    constraintPick = constraintPick,
+                    onChoose = { vm.chooseSuggestion(suggestionIdx) },
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
@@ -810,6 +903,9 @@ private fun SuggestionCard(
     selected: Triple<Int, Int, Int>?,
     onPlayerTap: (Int, Int) -> Unit,
     onShare: () -> Unit,
+    onPlayerLongPress: (String) -> Unit = {},
+    constraintPick: List<String> = emptyList(),
+    onChoose: () -> Unit = {},
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -839,13 +935,52 @@ private fun SuggestionCard(
                         ?.takeIf { it.first == suggestionIdx && it.second == teamIdx }
                         ?.third,
                     onPlayerTap = { playerIdx -> onPlayerTap(teamIdx, playerIdx) },
+                    onPlayerLongPress = onPlayerLongPress,
+                    constraintPick = constraintPick,
                 )
-                if (teamIdx < 2) Spacer(modifier = Modifier.height(10.dp))
+                if (teamIdx < suggestion.size - 1) Spacer(modifier = Modifier.height(10.dp))
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(
+                onClick = onChoose,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PitchGreen,
+                    contentColor = TealDarkText,
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Text("العب بالتقسيمة دي", fontWeight = FontWeight.Bold, fontSize = 17.sp)
             }
         }
     }
 }
 
+@Composable
+private fun ConstraintRow(label: String, color: Color, onRemove: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(color.copy(alpha = 0.25f))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            color = TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onRemove) {
+            Text("شيل", color = ErrorColor, fontWeight = FontWeight.Bold)
+        }
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TeamSection(
     teamIdx: Int,
@@ -854,8 +989,11 @@ private fun TeamSection(
     baseDelay: Int,
     selectedPlayer: Int?,
     onPlayerTap: (Int) -> Unit,
+    onPlayerLongPress: (String) -> Unit = {},
+    constraintPick: List<String> = emptyList(),
 ) {
-    val color = TeamColors[teamIdx % TeamColors.size]
+    val color = TeamNameColors[teamIdx % TeamNameColors.size]
+    val strength = teamStrength(team)
     Column {
         AnimatedVisibility(
             visible = true,
@@ -874,12 +1012,35 @@ private fun TeamSection(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "فرقة ${teamIdx + 1}",
+                    text = "فريق ${TeamNamesAr.getOrElse(teamIdx) { "" }}",
                     color = color,
-                    fontSize = 15.sp,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "قوة $strength",
+                    color = Color(0xFFFBBF24),
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 )
             }
+        }
+        Spacer(modifier = Modifier.height(5.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(7.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(ElevatedSurface),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(strength / 100f)
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(color),
+            )
         }
         Spacer(modifier = Modifier.height(6.dp))
         team.forEachIndexed { playerIdx, player ->
@@ -893,20 +1054,31 @@ private fun TeamSection(
                 ),
             ) {
                 val isSelected = selectedPlayer == playerIdx
+                val inConstraintPick = player.name in constraintPick
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(
-                            if (isSelected) color.copy(alpha = 0.22f)
-                            else ElevatedSurface
+                            when {
+                                inConstraintPick -> Color(0xFF7C3AED).copy(alpha = 0.35f)
+                                isSelected -> color.copy(alpha = 0.22f)
+                                else -> ElevatedSurface
+                            }
                         )
                         .border(
-                            width = if (isSelected) 1.5.dp else 0.dp,
-                            color = if (isSelected) color else Color.Transparent,
+                            width = if (isSelected || inConstraintPick) 1.5.dp else 0.dp,
+                            color = when {
+                                inConstraintPick -> Color(0xFFA78BFA)
+                                isSelected -> color
+                                else -> Color.Transparent
+                            },
                             shape = RoundedCornerShape(10.dp),
                         )
-                        .clickable { onPlayerTap(playerIdx) }
+                        .combinedClickable(
+                            onClick = { onPlayerTap(playerIdx) },
+                            onLongClick = { onPlayerLongPress(player.name) },
+                        )
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
