@@ -15,6 +15,14 @@ import com.ahmed.taqsima.data.decodeRoster
 import com.ahmed.taqsima.data.distributePastedNames
 import com.ahmed.taqsima.data.duplicatePlayerSlots
 import com.ahmed.taqsima.data.encodeRoster
+import com.ahmed.taqsima.data.decodeManualTeams
+import com.ahmed.taqsima.data.encodeManualTeams
+import com.ahmed.taqsima.data.manualAssign
+import com.ahmed.taqsima.data.manualMove
+import com.ahmed.taqsima.data.manualRemove
+import com.ahmed.taqsima.data.manualResize
+import com.ahmed.taqsima.data.manualTeamOf
+import com.ahmed.taqsima.data.manualUnassigned
 import com.ahmed.taqsima.data.totalPiasters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -171,6 +179,74 @@ class MatchLogicTest {
             listOf("علي", "حسين", "إبراهيم"),
         )
         assertEquals(setOf(0 to 0, 1 to 0), duplicatePlayerSlots(levels))
+    }
+
+    @Test
+    fun manualAssignRejectsDuplicatesAcrossTeams() {
+        var teams = listOf(emptyList<String>(), emptyList(), emptyList())
+        teams = manualAssign(teams, "أحمد", 0)!!
+        teams = manualAssign(teams, "كريم", 1)!!
+        // Same player into another team (or the same team) is refused.
+        assertEquals(null, manualAssign(teams, "أحمد", 1))
+        assertEquals(null, manualAssign(teams, "أحمد", 0))
+        assertEquals(null, manualAssign(teams, "  ", 2))
+        assertEquals(null, manualAssign(teams, "عمر", 5))
+        assertEquals(0, manualTeamOf(teams, "أحمد"))
+        assertEquals(1, manualTeamOf(teams, "كريم"))
+        assertEquals(-1, manualTeamOf(teams, "عمر"))
+        // Unequal sizes are allowed.
+        teams = manualAssign(teams, "عمر", 0)!!
+        teams = manualAssign(teams, "حسن", 0)!!
+        assertEquals(listOf(3, 1, 0), teams.map { it.size })
+    }
+
+    @Test
+    fun manualMoveAndRemove() {
+        var teams = listOf(listOf("أحمد", "عمر"), listOf("كريم"), emptyList())
+        teams = manualMove(teams, "عمر", 2)!!
+        assertEquals(listOf(listOf("أحمد"), listOf("كريم"), listOf("عمر")), teams)
+        // Moving an unassigned player assigns them; same-team move is a no-op.
+        teams = manualMove(teams, "حسن", 1)!!
+        assertEquals(listOf("كريم", "حسن"), teams[1])
+        assertEquals(teams, manualMove(teams, "حسن", 1))
+        assertEquals(null, manualMove(teams, "حسن", 9))
+        teams = manualRemove(teams, "كريم")
+        assertEquals(listOf("حسن"), teams[1])
+        assertEquals(-1, manualTeamOf(teams, "كريم"))
+        // Nobody ends up in two teams after moves.
+        val all = teams.flatten()
+        assertEquals(all.size, all.distinct().size)
+    }
+
+    @Test
+    fun manualUnassignedListsForgottenPresentPlayers() {
+        val present = listOf("أحمد", "كريم", "عمر", "حسن", "سامي")
+        val teams = listOf(listOf("أحمد", "عمر"), listOf("كريم"), emptyList())
+        assertEquals(listOf("حسن", "سامي"), manualUnassigned(present, teams))
+        val full = listOf(listOf("أحمد", "عمر", "حسن"), listOf("كريم", "سامي"))
+        assertEquals(emptyList<String>(), manualUnassigned(present, full))
+    }
+
+    @Test
+    fun manualResizeAndPersistenceRoundTrip() {
+        val teams = listOf(listOf("أحمد"), listOf("كريم", "عمر"), listOf("حسن"))
+        assertEquals(2, manualResize(teams, 2).size)
+        assertEquals(listOf("أحمد"), manualResize(teams, 2)[0])
+        assertEquals(4, manualResize(teams, 4).size)
+        assertEquals(emptyList<String>(), manualResize(teams, 4)[3])
+        // Round-trip keeps empty teams and player order.
+        val withEmpty = listOf(listOf("أحمد", "عمر"), emptyList(), listOf("كريم"))
+        assertEquals(withEmpty, decodeManualTeams(encodeManualTeams(withEmpty), 3))
+        assertEquals(
+            listOf(emptyList<String>(), emptyList()),
+            decodeManualTeams("", 2),
+        )
+        // A duplicated stored name keeps only its first team.
+        val dupRaw = encodeManualTeams(listOf(listOf("أحمد"), listOf("أحمد", "كريم")))
+        assertEquals(
+            listOf(listOf("أحمد"), listOf("كريم")),
+            decodeManualTeams(dupRaw, 2),
+        )
     }
 
     @Test

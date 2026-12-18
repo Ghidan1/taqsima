@@ -20,7 +20,15 @@ import com.ahmed.taqsima.data.encodeRoster
 import com.ahmed.taqsima.data.encodeMatchRecord
 import com.ahmed.taqsima.data.formatEgp
 import com.ahmed.taqsima.data.generateBalanced
+import com.ahmed.taqsima.data.decodeManualTeams
+import com.ahmed.taqsima.data.encodeManualTeams
 import com.ahmed.taqsima.data.isThreeNil
+import com.ahmed.taqsima.data.manualAssign
+import com.ahmed.taqsima.data.manualMove
+import com.ahmed.taqsima.data.manualRemove
+import com.ahmed.taqsima.data.manualResize
+import com.ahmed.taqsima.data.manualTeamOf
+import com.ahmed.taqsima.data.manualUnassigned
 import com.ahmed.taqsima.data.nextRotation
 import com.ahmed.taqsima.data.parseDecimal
 import com.ahmed.taqsima.data.summarizePayments
@@ -172,6 +180,11 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         rosterWarning = ""
         persistRoster()
         suggestions = emptyList()
+        manualTeams = List(manualTeamCount) { emptyList() }
+        manualWarning = ""
+        manualMode = false
+        payerSourceManual = false
+        saveManualTeams()
         screen = Screen.SETUP
     }
 
@@ -412,6 +425,118 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         screen = Screen.RESULTS
     }
 
+    // ---------------- Manual teams (أدخل الفرق بنفسي) ----------------
+
+    /** True while the Teams tab shows the manual builder instead of the draw. */
+    var manualMode by mutableStateOf(false)
+        private set
+
+    fun openManualTeams() {
+        manualMode = true
+        tab = Tab.TEAMS
+    }
+
+    fun closeManualTeams() {
+        manualMode = false
+        tab = Tab.ATTENDANCE
+    }
+
+    var manualTeamCount by mutableStateOf(
+        store.getInt("manual_team_count", teamCount).coerceIn(2, 4)
+    )
+        private set
+
+    /** Manual teams as name lists, persisted so reopening keeps them. */
+    var manualTeams by mutableStateOf(
+        decodeManualTeams(store.getString("manual_teams"), manualTeamCount)
+    )
+        private set
+
+    /** Visible warning for manual entry (duplicate across teams etc.). */
+    var manualWarning by mutableStateOf("")
+        private set
+
+    private fun saveManualTeams() {
+        store.putString("manual_teams", encodeManualTeams(manualTeams))
+        store.putInt("manual_team_count", manualTeamCount)
+    }
+
+    fun updateManualTeamCount(count: Int) {
+        manualTeamCount = count.coerceIn(2, 4)
+        manualTeams = manualResize(manualTeams, manualTeamCount)
+        manualWarning = ""
+        saveManualTeams()
+    }
+
+    /** Add a player (picked or typed) to a manual team; warns on duplicate. */
+    fun addToManualTeam(name: String, teamIndex: Int): Boolean {
+        val clean = name.trim()
+        if (clean.isEmpty()) {
+            manualWarning = "اكتب اسم اللاعب الأول"
+            return false
+        }
+        val existing = manualTeamOf(manualTeams, clean)
+        if (existing >= 0) {
+            manualWarning = "«$clean» موجود أصلًا في فريق ${existing + 1} — شيله من هناك الأول أو انقله"
+            return false
+        }
+        val updated = manualAssign(manualTeams, clean, teamIndex) ?: return false
+        manualTeams = updated
+        manualWarning = ""
+        saveManualTeams()
+        return true
+    }
+
+    fun removeFromManualTeam(name: String) {
+        manualTeams = manualRemove(manualTeams, name)
+        manualWarning = ""
+        saveManualTeams()
+    }
+
+    /** Move a player to another manual team (or assign an unassigned one). */
+    fun moveManualPlayer(name: String, toTeamIndex: Int) {
+        val updated = manualMove(manualTeams, name, toTeamIndex) ?: return
+        manualTeams = updated
+        manualWarning = ""
+        saveManualTeams()
+    }
+
+    fun clearManualTeams() {
+        manualTeams = List(manualTeamCount) { emptyList() }
+        manualWarning = ""
+        saveManualTeams()
+    }
+
+    /** Present players not in any manual team yet — so nobody is forgotten. */
+    fun unassignedPresent(): List<String> =
+        manualUnassigned(presentPlayers().map { it.name }, manualTeams)
+
+    /** Non-empty manual teams, ready for the match screen. */
+    fun playableManualTeams(): List<List<String>> = manualTeams.filter { it.isNotEmpty() }
+
+    /**
+     * Play with the manual teams: same match screen (timer/score/winner
+     * stays/3-0), history/MVP as usual, and payments default to the manual
+     * team players. Returns false if fewer than two teams have players.
+     */
+    fun playManualTeams(): Boolean {
+        val teams = playableManualTeams()
+        if (teams.size < 2) {
+            manualWarning = "محتاج فريقين على الأقل فيهم لعيبة عشان تلعب"
+            return false
+        }
+        manualWarning = ""
+        matchTeams = teams
+        saveMatchTeams()
+        resetMatchSession()
+        payerSourceManual = true
+        store.putString("payer_source", "manual")
+        refreshPayersFromNames(teams.flatten())
+        manualMode = false
+        tab = Tab.MATCH
+        return true
+    }
+
     // ---------------- Match day ----------------
 
     var chosenSuggestion by mutableStateOf(0)
@@ -451,6 +576,8 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         matchTeams = suggestion.map { team -> team.map { it.name } }
         saveMatchTeams()
         resetMatchSession()
+        payerSourceManual = false
+        store.putString("payer_source", "present")
         tab = Tab.MATCH
     }
 
@@ -655,19 +782,37 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** Payers default to present players; keep saved paid/excluded per name. */
-    fun refreshPayersFromPresent() {
+    /**
+     * Where the payer list comes from: present players (default / random
+     * split) or the manual team players after «العب بالفرق دي».
+     */
+    var payerSourceManual by mutableStateOf(store.getString("payer_source") == "manual")
+        private set
+
+    /** Rebuild payers from [names], keeping saved paid/excluded per name. */
+    fun refreshPayersFromNames(names: List<String>) {
         val saved = (if (payers.isEmpty()) loadPayers() else payers).associateBy { it.name }
-        val present = presentPlayers().map { it.name }
-        val names = if (present.isNotEmpty()) present else roster().map { it.name }
         payers = names.distinct().map { name -> saved[name] ?: PayerState(name) }
         savePayers()
     }
 
+    /** Payers default to present players; keep saved paid/excluded per name. */
+    fun refreshPayersFromPresent() {
+        payerSourceManual = false
+        store.putString("payer_source", "present")
+        val present = presentPlayers().map { it.name }
+        val names = if (present.isNotEmpty()) present else roster().map { it.name }
+        refreshPayersFromNames(names)
+    }
+
     fun ensurePayers() {
-        val present = presentPlayers().map { it.name }.distinct()
-        val expected = if (present.isNotEmpty()) present else roster().map { it.name }.distinct()
-        if (payers.map { it.name } != expected) refreshPayersFromPresent()
+        val expected = if (payerSourceManual && playableManualTeams().isNotEmpty()) {
+            playableManualTeams().flatten().distinct()
+        } else {
+            val present = presentPlayers().map { it.name }.distinct()
+            if (present.isNotEmpty()) present else roster().map { it.name }.distinct()
+        }
+        if (payers.map { it.name } != expected) refreshPayersFromNames(expected)
     }
 
     fun togglePayerExcluded(name: String) {

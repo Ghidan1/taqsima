@@ -390,6 +390,26 @@ fun AttendanceScreen(vm: TaqsimaViewModel, onEditNames: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        Spacer(modifier = Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { vm.openManualTeams() },
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Text(
+                "أدخل الفرق بنفسي ✋",
+                color = TealAccent,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Text(
+            "من غير قرعة: ركّب فريق ١ وفريق ٢ بإيدك اسم اسم",
+            color = MutedText,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        )
         Spacer(modifier = Modifier.height(16.dp))
     }
 }
@@ -762,6 +782,253 @@ private fun ScoreCard(
 }
 
 // ---------------------------------------------------------------------------
+// Manual teams (أدخل الفرق بنفسي)
+// ---------------------------------------------------------------------------
+
+val TeamNumbersAr = listOf("١", "٢", "٣", "٤")
+
+@Composable
+fun ManualTeamsScreen(vm: TaqsimaViewModel) {
+    var typed by remember { mutableStateOf(List(4) { "" }) }
+    val unassigned = vm.unassignedPresent()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        ScreenTitle("الفرق بنفسي", "ركّب كل فريق بإيدك — فريق ١ وفريق ٢ وهكذا")
+
+        Text("عدد الفرق", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(2, 3, 4).forEach { count ->
+                Chip("$count فرق", selected = vm.manualTeamCount == count) {
+                    vm.updateManualTeamCount(count)
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            "الأعداد مش لازم تبقى قد بعض — العدد مكتوب على كل فريق. الفرق بتتحفظ لوحدها حتى لو قفلت التطبيق.",
+            color = MutedText,
+            fontSize = 13.sp,
+        )
+
+        if (vm.manualWarning.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF7F1D1D))
+                    .padding(12.dp),
+            ) {
+                Text(
+                    vm.manualWarning,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        // Present players not in any team yet — nobody gets forgotten.
+        Spacer(modifier = Modifier.height(14.dp))
+        Card(
+            colors = CardDefaults.cardColors(containerColor = CardSurface),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    if (unassigned.isEmpty()) "كل الحاضرين اتوزعوا ✅"
+                    else "لسه مش في فريق (${unassigned.size}) — دوّس على رقم الفريق",
+                    color = if (unassigned.isEmpty()) PitchGreen else Color(0xFFFBBF24),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                unassigned.forEach { name ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            name,
+                            color = TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        (0 until vm.manualTeamCount).forEach { teamIdx ->
+                            Chip(
+                                "فريق ${TeamNumbersAr[teamIdx]}",
+                                selected = true,
+                                color = TeamNameColors[teamIdx % TeamNameColors.size],
+                            ) { vm.addToManualTeam(name, teamIdx) }
+                        }
+                    }
+                }
+            }
+        }
+
+        vm.manualTeams.forEachIndexed { teamIdx, team ->
+            val color = TeamNameColors[teamIdx % TeamNameColors.size]
+            Spacer(modifier = Modifier.height(14.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CardSurface),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .border(2.dp, color, RoundedCornerShape(16.dp)),
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "فريق ${TeamNumbersAr[teamIdx]} — ${TeamNamesAr.getOrElse(teamIdx) { "" }}",
+                            color = color,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            "${team.size} لاعب",
+                            color = MutedText,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (team.isEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("لسه فاضي — ضيف من اللي فوق أو اكتب اسم تحت", color = MutedText, fontSize = 14.sp)
+                    }
+                    team.forEach { name ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                name,
+                                color = TextPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            (0 until vm.manualTeamCount).filter { it != teamIdx }.forEach { other ->
+                                TextButton(onClick = { vm.moveManualPlayer(name, other) }) {
+                                    Text(
+                                        "لفريق ${TeamNumbersAr[other]}",
+                                        color = TeamNameColors[other % TeamNameColors.size],
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { vm.removeFromManualTeam(name) }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "شيل $name من الفريق",
+                                    tint = ErrorColor,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedTextField(
+                            value = typed.getOrElse(teamIdx) { "" },
+                            onValueChange = { value ->
+                                typed = typed.mapIndexed { i, old -> if (i == teamIdx) value else old }
+                            },
+                            label = { Text("اكتب اسم لاعب", color = MutedText, fontSize = 13.sp) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary,
+                                focusedContainerColor = AppBackground,
+                                unfocusedContainerColor = AppBackground,
+                                focusedBorderColor = color,
+                                unfocusedBorderColor = ElevatedSurface,
+                                cursorColor = color,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                        )
+                        Button(
+                            onClick = {
+                                if (vm.addToManualTeam(typed.getOrElse(teamIdx) { "" }, teamIdx)) {
+                                    typed = typed.mapIndexed { i, old -> if (i == teamIdx) "" else old }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = color,
+                                contentColor = Color.White,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(52.dp),
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Text("ضيف", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+        Button(
+            onClick = { vm.playManualTeams() },
+            enabled = vm.playableManualTeams().size >= 2,
+            modifier = Modifier.fillMaxWidth().height(60.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = PitchGreen,
+                contentColor = TealDarkText,
+                disabledContainerColor = ElevatedSurface,
+                disabledContentColor = MutedText,
+            ),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Text("العب بالفرق دي ⚽", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        }
+        if (vm.playableManualTeams().size < 2) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "محتاج فريقين على الأقل فيهم لعيبة",
+                color = MutedText,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = { vm.clearManualTeams() },
+                modifier = Modifier.weight(1f).height(52.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text("امسح الفرق وابدأ من جديد", color = ErrorColor, fontWeight = FontWeight.Bold)
+            }
+            TextButton(
+                onClick = { vm.closeManualTeams() },
+                modifier = Modifier.height(52.dp),
+            ) {
+                Text("رجوع للقرعة", color = TealAccent, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Payments
 // ---------------------------------------------------------------------------
 
@@ -867,7 +1134,8 @@ fun PaymentsScreen(vm: TaqsimaViewModel, onShare: (String) -> Unit) {
             }
         }
         Text(
-            "دوس على الاسم لو دفع كله — دوس مطوّل أو «جزء» لو دفع جزء — «مش هيدفع» للضيف أو اللي هتشيله",
+            "دوس على الاسم لو دفع كله — دوس مطوّل أو «جزء» لو دفع جزء — «مش هيدفع» للضيف أو اللي هتشيله" +
+                if (vm.payerSourceManual) "\nالقائمة دي من الفرق اللي دخلتها بنفسك" else "",
             color = MutedText,
             fontSize = 12.sp,
         )

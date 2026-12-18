@@ -25,6 +25,7 @@ import com.ahmed.taqsima.ui.AttendanceScreen
 import com.ahmed.taqsima.ui.BottomBar
 import com.ahmed.taqsima.ui.DrawingScreen
 import com.ahmed.taqsima.ui.HistoryScreen
+import com.ahmed.taqsima.ui.ManualTeamsScreen
 import com.ahmed.taqsima.ui.MatchScreen
 import com.ahmed.taqsima.ui.PaymentsScreen
 import com.ahmed.taqsima.ui.ResultsScreen
@@ -68,7 +69,9 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
                                         }
-                                        Tab.TEAMS -> when (screen) {
+                                        Tab.TEAMS -> if (vm.manualMode) {
+                                            ManualTeamsScreen(vm)
+                                        } else when (screen) {
                                             Screen.DRAWING -> DrawingScreen(vm)
                                             Screen.RESULTS -> ResultsScreen(
                                                 vm = vm,
