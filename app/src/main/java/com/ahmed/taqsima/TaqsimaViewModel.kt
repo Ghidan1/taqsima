@@ -13,10 +13,13 @@ import com.ahmed.taqsima.data.Rotation
 import com.ahmed.taqsima.data.Suggestion
 import com.ahmed.taqsima.data.TeamPlayer
 import com.ahmed.taqsima.data.decodeMatchRecord
+import com.ahmed.taqsima.data.decodeRoster
+import com.ahmed.taqsima.data.distributePastedNames
+import com.ahmed.taqsima.data.duplicatePlayerSlots
+import com.ahmed.taqsima.data.encodeRoster
 import com.ahmed.taqsima.data.encodeMatchRecord
 import com.ahmed.taqsima.data.formatEgp
 import com.ahmed.taqsima.data.generateBalanced
-import com.ahmed.taqsima.data.generateSuggestions
 import com.ahmed.taqsima.data.nextRotation
 import com.ahmed.taqsima.data.parseDecimal
 import com.ahmed.taqsima.data.summarizePayments
@@ -64,8 +67,52 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
             if (saved.isBlank()) defaultLevelNames[i] else saved
         }
 
-    private fun loadPlayers(): List<List<String>> =
-        (0..3).map { l -> (0..2).map { s -> store.playerName(l, s) } }
+    private fun loadPlayers(): List<List<String>> {
+        // v2.0.1 variable roster; falls back to the legacy 4x3 keys so the
+        // saved 12 names from older versions migrate exactly as they were.
+        decodeRoster(store.getString("roster_v2"))?.let { return it }
+        return (0..3).map { l -> (0..2).map { s -> store.playerName(l, s) } }
+    }
+
+    /** Persist the whole variable roster + mirror first 3/level to legacy keys. */
+    private fun persistRoster() {
+        store.putString("roster_v2", encodeRoster(players))
+        players.forEachIndexed { level, names ->
+            (0..2).forEach { slot ->
+                store.setPlayerName(level, slot, names.getOrElse(slot) { "" }.trim())
+            }
+        }
+    }
+
+    /** Visible warning (duplicate name etc.), shown in the UI instead of silent rejection. */
+    var rosterWarning by mutableStateOf("")
+        private set
+
+    fun clearRosterWarning() { rosterWarning = "" }
+
+    /** Append an empty player slot to a level (any number per level). */
+    fun addPlayer(level: Int) {
+        if (level !in players.indices) return
+        players = players.mapIndexed { l, list -> if (l == level) list + "" else list }
+        persistRoster()
+        saveTick++
+    }
+
+    /** Remove one player slot from a level (keeps at least one empty slot). */
+    fun removePlayer(level: Int, slot: Int) {
+        if (level !in players.indices || slot !in players[level].indices) return
+        val removed = players[level][slot].trim()
+        players = players.mapIndexed { l, list ->
+            if (l != level) list
+            else list.filterIndexed { i, _ -> i != slot }.ifEmpty { listOf("") }
+        }
+        if (removed.isNotEmpty()) {
+            absentNames = absentNames - removed
+            saveAbsent()
+        }
+        persistRoster()
+        saveTick++
+    }
 
     // Raw text stays in UI state (so a trailing space survives while typing
     // a two-word name); trim() is applied only when persisting/validating.
@@ -76,15 +123,21 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setPlayerName(level: Int, slot: Int, name: String) {
+        if (level !in players.indices || slot !in players[level].indices) return
         players = players.mapIndexed { l, list ->
             if (l == level) list.toMutableList().also { it[slot] = name } else list
         }
-        store.setPlayerName(level, slot, name.trim())
+        persistRoster()
+        val clean = name.trim()
+        rosterWarning = if (clean.isNotEmpty() &&
+            players.flatten().count { it.trim() == clean } > 1
+        ) "الاسم «$clean» مكرر — غيّر واحد منهم عشان القرعة والحساب يبقوا صح" else ""
         saveTick++
     }
 
     /** Live draft update while typing: raw state only, no persist/pop yet. */
     fun updatePlayerDraft(level: Int, slot: Int, name: String) {
+        if (level !in players.indices || slot !in players[level].indices) return
         if (players[level][slot] == name) return
         players = players.mapIndexed { l, list ->
             if (l == level) list.toMutableList().also { it[slot] = name } else list
@@ -92,20 +145,19 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Fill up to 12 names in order (level 1 slots, then level 2, ...).
-     * Returns how many names were placed. Persists trimmed values.
+     * Replace the roster from a pasted list. Nobody is dropped: the first 12
+     * fill 3 per level, extras are appended round-robin across the levels.
+     * Returns how many names were placed.
      */
     fun fillFromNames(names: List<String>): Int {
-        val clean = names.map { it.trim() }.filter { it.isNotEmpty() }.take(12)
+        val clean = names.map { it.trim() }.filter { it.isNotEmpty() }
         if (clean.isEmpty()) return 0
-        val updated = players.map { it.toMutableList() }
-        clean.forEachIndexed { index, name ->
-            val level = index / 3
-            val slot = index % 3
-            updated[level][slot] = name
-            store.setPlayerName(level, slot, name)
-        }
-        players = updated.map { it.toList() }
+        players = distributePastedNames(clean)
+        persistRoster()
+        val dupes = clean.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        rosterWarning = if (dupes.isNotEmpty()) {
+            "فيه أسماء مكررة في القائمة: ${dupes.joinToString("، ")}"
+        } else ""
         saveTick++
         return clean.size
     }
@@ -116,6 +168,8 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         store.clearAll()
         levelNames = defaultLevelNames
         players = List(4) { List(3) { "" } }
+        rosterWarning = ""
+        persistRoster()
         suggestions = emptyList()
         screen = Screen.SETUP
     }
@@ -123,28 +177,21 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
     /** True when a level contains the same (trimmed) name twice. */
     fun hasDuplicates(): Boolean = duplicateSlots().isNotEmpty()
 
-    /** (level, slot) pairs whose trimmed name repeats inside their level. */
-    fun duplicateSlots(): Set<Pair<Int, Int>> {
-        val result = mutableSetOf<Pair<Int, Int>>()
-        players.forEachIndexed { level, names ->
-            val trimmed = names.map { it.trim() }
-            trimmed.forEachIndexed { slot, name ->
-                if (name.isNotEmpty() && trimmed.count { it == name } > 1) {
-                    result += level to slot
-                }
-            }
-        }
-        return result
-    }
+    /** (level, slot) pairs whose trimmed name repeats anywhere in the roster. */
+    fun duplicateSlots(): Set<Pair<Int, Int>> = duplicatePlayerSlots(players)
 
+    /** Ready to draw: enough named players for the teams, no duplicates. Empty slots are ignored. */
     fun allFilled(): Boolean =
-        players.all { level -> level.all { it.isNotBlank() } } && !hasDuplicates()
+        players.flatten().count { it.isNotBlank() } >= teamCount && !hasDuplicates()
 
     /** The fun part: ~1 second of lottery shuffling, then the results appear. */
     fun startDraw() {
         if (screen == Screen.DRAWING || !allFilled()) return
         // Snapshot (trimmed) so edits/clears during the draw can't leak in.
-        val snapshot = players.map { level -> level.map { it.trim() } }
+        val snapshot = players.flatMapIndexed { level, names ->
+            names.map { it.trim() }.filter { it.isNotEmpty() }
+                .map { TeamPlayer(it, level) }
+        }
         editingNames = false
         tab = Tab.TEAMS
         screen = Screen.DRAWING
@@ -155,13 +202,13 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
             while (true) {
                 val elapsed = System.currentTimeMillis() - start
                 if (elapsed >= durationMs) break
-                drawPreview = List(12) { pool.random() }
+                drawPreview = List(pool.size.coerceAtMost(12)) { pool.random() }
                 // Ease-out lottery: cycle fast, then decelerate to a stop.
                 val progress = (elapsed.toFloat() / durationMs).coerceIn(0f, 1f)
                 val interval = (70f + 180f * progress * progress).toLong()
                 delay(interval)
             }
-            suggestions = generateSuggestions(snapshot)
+            suggestions = generateBalanced(snapshot, teamCount = teamCount, count = 3)
             screen = Screen.RESULTS
         }
     }
@@ -245,13 +292,23 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun addGuest(name: String, levelIndex: Int) {
+    /** Returns false (with a visible warning) instead of silently rejecting. */
+    fun addGuest(name: String, levelIndex: Int): Boolean {
         val clean = name.trim()
-        if (clean.isEmpty() || roster().any { it.name == clean }) return
+        if (clean.isEmpty()) {
+            rosterWarning = "اكتب اسم الضيف الأول"
+            return false
+        }
+        if (roster().any { it.name == clean }) {
+            rosterWarning = "«$clean» موجود أصلًا في القائمة — الاسم مكرر ومش هيتضاف تاني"
+            return false
+        }
+        rosterWarning = ""
         guests = guests + RosterEntry(clean, levelIndex.coerceIn(0, 3), isGuest = true)
         saveGuests()
         absentNames = absentNames - clean
         saveAbsent()
+        return true
     }
 
     fun removeGuest(name: String) {
@@ -325,7 +382,7 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
             while (true) {
                 val elapsed = System.currentTimeMillis() - start
                 if (elapsed >= durationMs) break
-                drawPreview = List(12) { pool.random() }
+                drawPreview = List(pool.size.coerceAtMost(12)) { pool.random() }
                 val progress = (elapsed.toFloat() / durationMs).coerceIn(0f, 1f)
                 delay((70f + 180f * progress * progress).toLong())
             }
@@ -594,7 +651,9 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun ensurePayers() {
-        if (payers.isEmpty()) refreshPayersFromPresent()
+        val present = presentPlayers().map { it.name }.distinct()
+        val expected = if (present.isNotEmpty()) present else roster().map { it.name }.distinct()
+        if (payers.map { it.name } != expected) refreshPayersFromPresent()
     }
 
     fun togglePayerExcluded(name: String) {

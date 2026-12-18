@@ -41,7 +41,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -172,7 +174,9 @@ fun SetupScreen(vm: TaqsimaViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val levelFocusRequesters = remember { List(4) { FocusRequester() } }
-    val playerFocusRequesters = remember { List(12) { FocusRequester() } }
+    val totalSlots = vm.players.sumOf { it.size }
+    val playerFocusRequesters = remember(totalSlots) { List(totalSlots) { FocusRequester() } }
+    val levelOffsets = vm.players.runningFold(0) { acc, list -> acc + list.size }
     val clipboard = LocalClipboardManager.current
     val duplicateSlots = vm.duplicateSlots()
     Scaffold(
@@ -220,10 +224,19 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = "كل مستوى فيه ٣ لعيبة — الفرق هتتكون من لاعب من كل مستوى",
+                text = "كل مستوى يقدر يشيل أي عدد لعيبة — زوّد وشيل من زرار + تحت كل مستوى",
                 color = MutedText,
                 fontSize = 13.sp,
             )
+            if (vm.rosterWarning.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = vm.rosterWarning,
+                    color = ErrorColor,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
 
             // 2x2 grid (RTL reading order): level 1 top-right, level 2
@@ -259,12 +272,13 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                             saveTick = vm.saveTick,
                             levelFocusRequester = levelFocusRequesters[levelIdx],
                             playerFocusRequesters = playerFocusRequesters.subList(
-                                levelIdx * 3,
-                                levelIdx * 3 + 3,
+                                levelOffsets[levelIdx],
+                                levelOffsets[levelIdx + 1],
                             ),
                             onLevelNameChange = { vm.setLevelName(levelIdx, it) },
                             onLevelNext = {
-                                playerFocusRequesters[levelIdx * 3].requestFocus()
+                                playerFocusRequesters.getOrNull(levelOffsets[levelIdx])
+                                    ?.requestFocus()
                             },
                             onPlayerSave = { slot, name ->
                                 vm.setPlayerName(levelIdx, slot, name)
@@ -273,13 +287,11 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                                 vm.updatePlayerDraft(levelIdx, slot, name)
                             },
                             onPlayerNext = { slot ->
-                                when {
-                                    slot < 2 -> playerFocusRequesters[levelIdx * 3 + slot + 1]
-                                        .requestFocus()
-                                    levelIdx < 3 -> playerFocusRequesters[(levelIdx + 1) * 3]
-                                        .requestFocus()
-                                }
+                                val next = levelOffsets[levelIdx] + slot + 1
+                                playerFocusRequesters.getOrNull(next)?.requestFocus()
                             },
+                            onAddPlayer = { vm.addPlayer(levelIdx) },
+                            onRemovePlayer = { slot -> vm.removePlayer(levelIdx, slot) },
                         )
                         }
                     }
@@ -308,7 +320,7 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                         scope.launch {
                             snackbarHostState.showSnackbar(
                                 if (filled > 0) {
-                                    "اتملت $filled أسماء من الحافظة"
+                                    "اتحط $filled اسم — أول ١٢ تلاتة في كل مستوى والباقي اتوزع على المستويات"
                                 } else {
                                     "الحافظة فاضية — انسخ قائمة أسماء الأول"
                                 }
@@ -340,9 +352,9 @@ fun SetupScreen(vm: TaqsimaViewModel) {
                         scope.launch {
                             snackbarHostState.showSnackbar(
                                 if (vm.hasDuplicates()) {
-                                    "فيه أسماء مكررة في نفس المستوى — غيّر واحد منهم"
+                                    "فيه أسماء مكررة — غيّر واحد منهم"
                                 } else {
-                                    "لازم تملا الـ 12 اسم الأول"
+                                    "لازم تسجّل أسماء كفاية لعدد الفرق الأول"
                                 }
                             )
                         }
@@ -428,6 +440,8 @@ private fun LevelCard(
     onPlayerSave: (Int, String) -> Unit,
     onPlayerDraft: (Int, String) -> Unit,
     onPlayerNext: (Int) -> Unit,
+    onAddPlayer: () -> Unit,
+    onRemovePlayer: (Int) -> Unit,
 ) {
     @Suppress("UNUSED_VARIABLE")
     val tick = saveTick
@@ -506,12 +520,25 @@ private fun LevelCard(
                         isDuplicate = slot in duplicateSlots,
                         staggerDelay = (levelIndex * 3 + slot) * 45,
                         focusRequester = playerFocusRequesters[slot],
-                        isLast = levelIndex == 3 && slot == 2,
+                        isLast = levelIndex == 3 && slot == players.lastIndex,
                         onSave = { onPlayerSave(slot, it) },
                         onDraft = { onPlayerDraft(slot, it) },
                         onNext = { onPlayerNext(slot) },
+                        onRemove = { onRemovePlayer(slot) },
                     )
-                    if (slot < 2) Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                TextButton(
+                    onClick = onAddPlayer,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = accent)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "زوّد لاعب (${players.count { it.isNotBlank() }})",
+                        color = accent,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         }
@@ -534,6 +561,7 @@ private fun PlayerSlot(
     onSave: (String) -> Unit,
     onDraft: (String) -> Unit,
     onNext: () -> Unit,
+    onRemove: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
     var text by remember { mutableStateOf(name) }
@@ -582,6 +610,7 @@ private fun PlayerSlot(
                 ),
             ),
     ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             value = text,
             onValueChange = {
@@ -605,7 +634,7 @@ private fun PlayerSlot(
                 },
             ),
             modifier = Modifier
-                .fillMaxWidth()
+                .weight(1f)
                 .heightIn(min = 56.dp)
                 .focusRequester(focusRequester)
                 .graphicsLayer(scaleX = scale, scaleY = scale)
@@ -620,6 +649,10 @@ private fun PlayerSlot(
             ),
             shape = RoundedCornerShape(12.dp),
         )
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Filled.Close, contentDescription = "شيل اللاعب", tint = ErrorColor)
+        }
+        }
     }
 }
 
@@ -671,7 +704,7 @@ fun DrawingScreen(vm: TaqsimaViewModel) {
         Spacer(modifier = Modifier.height(28.dp))
         // Cycling names, like a lottery draw.
         val preview = vm.drawPreview
-        if (preview.size == 12) {
+        if (preview.isNotEmpty()) {
             preview.chunked(3).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),

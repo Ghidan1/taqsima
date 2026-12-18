@@ -300,11 +300,21 @@ fun AttendanceScreen(vm: TaqsimaViewModel, onEditNames: () -> Unit) {
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
+                    if (vm.rosterWarning.isNotEmpty()) {
+                        Text(
+                            vm.rosterWarning,
+                            color = ErrorColor,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
                     Button(
                         onClick = {
-                            vm.addGuest(guestName, guestLevel)
-                            guestName = ""
-                            showGuestForm = false
+                            if (vm.addGuest(guestName, guestLevel)) {
+                                guestName = ""
+                                showGuestForm = false
+                            }
                         },
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                         colors = ButtonDefaults.buttonColors(

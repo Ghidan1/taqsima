@@ -28,6 +28,7 @@ class LocalStore(context: Context) {
     /** Clears only the saved names (button label: مسح كل الأسماء). */
     fun clearAll() {
         val editor = prefs.edit()
+        editor.remove("roster_v2")
         for (i in 0..3) {
             editor.remove("level_name_$i")
             for (slot in 0..2) editor.remove("player_${i}_$slot")

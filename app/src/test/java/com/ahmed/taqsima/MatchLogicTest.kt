@@ -10,6 +10,10 @@ import com.ahmed.taqsima.data.MatchRecord
 import com.ahmed.taqsima.data.generateBalanced
 import com.ahmed.taqsima.data.nextRotation
 import com.ahmed.taqsima.data.summarizePayments
+import com.ahmed.taqsima.data.decodeRoster
+import com.ahmed.taqsima.data.distributePastedNames
+import com.ahmed.taqsima.data.duplicatePlayerSlots
+import com.ahmed.taqsima.data.encodeRoster
 import com.ahmed.taqsima.data.totalPiasters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -109,5 +113,62 @@ class MatchLogicTest {
             paymentNote = "الإجمالي 450",
         )
         assertEquals(record, decodeMatchRecord(encodeMatchRecord(record)))
+    }
+
+    @Test
+    fun pasteBeyond12DropsNobody() {
+        val names15 = (1..15).map { "لاعب$it" }
+        val levels15 = distributePastedNames(names15)
+        assertEquals(listOf(4, 4, 4, 3), levels15.map { it.size })
+        assertEquals(names15.toSet(), levels15.flatten().toSet())
+
+        val names18 = (1..18).map { "لاعب$it" }
+        val levels18 = distributePastedNames(names18)
+        assertEquals(listOf(5, 5, 4, 4), levels18.map { it.size })
+        assertEquals(18, levels18.flatten().count { it.isNotBlank() })
+        assertEquals(names18.toSet(), levels18.flatten().toSet())
+    }
+
+    @Test
+    fun variableRosterRoundTrip() {
+        val levels = listOf(
+            listOf("أ", "ب", "ج", "د", "هـ"),
+            listOf("و", "ز"),
+            listOf("ح", "ط", "ي", "ك"),
+            listOf("ل"),
+        )
+        assertEquals(levels, decodeRoster(encodeRoster(levels)))
+    }
+
+    @Test
+    fun splitAndPaymentsBeyond12() {
+        for (total in listOf(15, 18)) {
+            val players = (0 until total).map { i ->
+                TeamPlayer(name = "لاعب$i", levelIndex = i % 4)
+            }
+            val suggestions = generateBalanced(players, teamCount = 3, count = 3)
+            assertTrue(suggestions.isNotEmpty())
+            suggestions.forEach { teams ->
+                assertEquals(total, teams.sumOf { it.size })
+                assertEquals(total, teams.flatten().map { it.name }.distinct().size)
+                val sizes = teams.map { it.size }
+                assertTrue(sizes.max() - sizes.min() <= 1)
+            }
+            val payers = players.map { PayerState(it.name) }
+            val summary = summarizePayments(60_000L, payers)
+            assertEquals(total, summary.payerCount)
+            assertEquals(60_000L, summary.results.sumOf { it.sharePiasters })
+        }
+    }
+
+    @Test
+    fun duplicatesDetectedAcrossLevels() {
+        val levels = listOf(
+            listOf("أحمد", "كريم", "عمر", "حسن"),
+            listOf("أحمد", "سامي", "طارق"),
+            listOf("يوسف", "خالد", "مصطفى"),
+            listOf("علي", "حسين", "إبراهيم"),
+        )
+        assertEquals(setOf(0 to 0, 1 to 0), duplicatePlayerSlots(levels))
     }
 }
