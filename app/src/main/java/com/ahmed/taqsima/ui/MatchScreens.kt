@@ -401,8 +401,8 @@ fun AttendanceScreen(vm: TaqsimaViewModel, onEditNames: () -> Unit) {
 @Composable
 fun MatchScreen(vm: TaqsimaViewModel, onGoSplit: () -> Unit) {
     val haptic = LocalHapticFeedback.current
-    LaunchedEffect(vm.timerFinished) {
-        if (vm.timerFinished) {
+    LaunchedEffect(vm.timerFinished, vm.matchEndedThreeNil) {
+        if (vm.timerFinished || vm.matchEndedThreeNil) {
             repeat(3) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 kotlinx.coroutines.delay(350)
@@ -534,6 +534,33 @@ fun MatchScreen(vm: TaqsimaViewModel, onGoSplit: () -> Unit) {
             )
         }
 
+        if (vm.matchEndedThreeNil) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF7F1D1D))
+                    .padding(14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "انتهى الماتش ٣-٠! 🏆",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "الفريق ${TeamNamesAr.getOrElse(if (vm.scoreA == 3) a else b) { "" }} كسب والعداد وقف — احفظ النتيجة عشان الفائز يكمل",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+
         if (waiting.isNotEmpty()) {
             Spacer(modifier = Modifier.height(12.dp))
             Box(
@@ -612,7 +639,7 @@ fun MatchScreen(vm: TaqsimaViewModel, onGoSplit: () -> Unit) {
             ),
             shape = RoundedCornerShape(16.dp),
         ) {
-            Text("حفظ النتيجة في السجل", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(if (vm.matchEndedThreeNil) "احفظ النتيجة — الفائز يكمل" else "حفظ النتيجة في السجل", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         if (savedFlash) {
             Spacer(modifier = Modifier.height(8.dp))

@@ -8,6 +8,7 @@ import com.ahmed.taqsima.data.decodeMatchRecord
 import com.ahmed.taqsima.data.encodeMatchRecord
 import com.ahmed.taqsima.data.MatchRecord
 import com.ahmed.taqsima.data.generateBalanced
+import com.ahmed.taqsima.data.isThreeNil
 import com.ahmed.taqsima.data.nextRotation
 import com.ahmed.taqsima.data.summarizePayments
 import com.ahmed.taqsima.data.decodeRoster
@@ -170,5 +171,15 @@ class MatchLogicTest {
             listOf("علي", "حسين", "إبراهيم"),
         )
         assertEquals(setOf(0 to 0, 1 to 0), duplicatePlayerSlots(levels))
+    }
+
+    @Test
+    fun threeNilEndsMatchButThreeOnePlaysOn() {
+        assertTrue(isThreeNil(3, 0))
+        assertTrue(isThreeNil(0, 3))
+        assertTrue(!isThreeNil(3, 1))
+        assertTrue(!isThreeNil(1, 3))
+        assertTrue(!isThreeNil(2, 0))
+        assertTrue(!isThreeNil(4, 0))
     }
 }

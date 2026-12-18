@@ -196,3 +196,7 @@ fun mvpTally(records: List<MatchRecord>): List<Pair<String, Int>> =
         .groupingBy { it }.eachCount()
         .entries.sortedByDescending { it.value }
         .map { it.key to it.value }
+
+/** Ahmed's house rule: a 3-0 lead ends the match immediately. 3-1 plays on. */
+fun isThreeNil(scoreA: Int, scoreB: Int): Boolean =
+    (scoreA == 3 && scoreB == 0) || (scoreA == 0 && scoreB == 3)

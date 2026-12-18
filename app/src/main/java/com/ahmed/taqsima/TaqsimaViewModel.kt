@@ -20,6 +20,7 @@ import com.ahmed.taqsima.data.encodeRoster
 import com.ahmed.taqsima.data.encodeMatchRecord
 import com.ahmed.taqsima.data.formatEgp
 import com.ahmed.taqsima.data.generateBalanced
+import com.ahmed.taqsima.data.isThreeNil
 import com.ahmed.taqsima.data.nextRotation
 import com.ahmed.taqsima.data.parseDecimal
 import com.ahmed.taqsima.data.summarizePayments
@@ -196,7 +197,7 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         tab = Tab.TEAMS
         screen = Screen.DRAWING
         drawJob = viewModelScope.launch {
-            val pool = snapshot.flatten()
+            val pool = snapshot.map { it.name }
             val durationMs = 1200L
             val start = System.currentTimeMillis()
             while (true) {
@@ -461,13 +462,25 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         scoreB = 0
         wins = List(n) { 0 }
         selectedMvp = ""
+        matchEndedThreeNil = false
         stopTimer()
         timerFinished = false
     }
 
+    /** True when the match auto-ended on a 3-0 lead (timer stopped). */
+    var matchEndedThreeNil by mutableStateOf(false)
+        private set
+
     fun addGoal(isTeamA: Boolean, delta: Int) {
         if (isTeamA) scoreA = (scoreA + delta).coerceAtLeast(0)
         else scoreB = (scoreB + delta).coerceAtLeast(0)
+        if (isThreeNil(scoreA, scoreB)) {
+            // 3-0: match over right now, don't wait for the timer.
+            matchEndedThreeNil = true
+            stopTimer()
+        } else {
+            matchEndedThreeNil = false
+        }
     }
 
     fun selectMvp(name: String) {
@@ -522,6 +535,7 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         scoreA = 0
         scoreB = 0
         selectedMvp = ""
+        matchEndedThreeNil = false
         stopTimer()
         timerFinished = false
         return true
