@@ -94,7 +94,7 @@ fun BottomBar(vm: TaqsimaViewModel) {
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (selected) PitchGreen else Color.Transparent)
-                    .clickable { vm.setTab(tab) }
+                    .clickable { vm.selectTab(tab) }
                     .heightIn(min = 48.dp)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
@@ -351,7 +351,7 @@ fun AttendanceScreen(vm: TaqsimaViewModel, onEditNames: () -> Unit) {
         Spacer(modifier = Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(2, 3, 4).forEach { count ->
-                Chip("$count فرق", selected = vm.teamCount == count) { vm.setTeamCount(count) }
+                Chip("$count فرق", selected = vm.teamCount == count) { vm.updateTeamCount(count) }
             }
         }
 
@@ -467,7 +467,7 @@ fun MatchScreen(vm: TaqsimaViewModel, onGoSplit: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(5, 7, 10, 15).forEach { minutes ->
                         Chip("$minutes د", selected = vm.timerMinutes == minutes) {
-                            vm.setTimerMinutes(minutes)
+                            vm.updateTimerMinutes(minutes)
                         }
                     }
                 }
@@ -749,19 +749,19 @@ fun PaymentsScreen(vm: TaqsimaViewModel, onShare: (String) -> Unit) {
                 value = vm.rateText,
                 label = "سعر الساعة (جنيه)",
                 modifier = Modifier.weight(1.2f),
-                onChange = { vm.setRateText(it) },
+                onChange = { vm.updateRateText(it) },
             )
             NumberField(
                 value = vm.hoursText,
                 label = "ساعات",
                 modifier = Modifier.weight(0.8f),
-                onChange = { vm.setHoursText(it) },
+                onChange = { vm.updateHoursText(it) },
             )
             NumberField(
                 value = vm.minutesText,
                 label = "دقائق زيادة",
                 modifier = Modifier.weight(0.8f),
-                onChange = { vm.setMinutesText(it) },
+                onChange = { vm.updateMinutesText(it) },
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -769,8 +769,8 @@ fun PaymentsScreen(vm: TaqsimaViewModel, onShare: (String) -> Unit) {
             listOf("1" to "ساعة", "1.5" to "ساعة ونص", "2" to "ساعتين", "2.5" to "ساعتين ونص")
                 .forEach { (value, label) ->
                     Chip(label, selected = vm.hoursText == value && vm.minutesText.isBlank()) {
-                        vm.setHoursText(value)
-                        vm.setMinutesText("")
+                        vm.updateHoursText(value)
+                        vm.updateMinutesText("")
                     }
                 }
         }

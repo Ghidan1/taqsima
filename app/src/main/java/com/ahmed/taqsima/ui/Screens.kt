@@ -206,7 +206,7 @@ fun SetupScreen(vm: TaqsimaViewModel) {
 
             if (vm.editingNames) {
                 TextButton(
-                    onClick = { vm.setEditingNames(false) },
+                    onClick = { vm.updateEditingNames(false) },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Text(text = "رجوع للحضور", color = TealAccent, fontWeight = FontWeight.Bold)

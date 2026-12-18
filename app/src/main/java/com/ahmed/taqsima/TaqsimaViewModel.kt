@@ -212,18 +212,18 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
     var tab by mutableStateOf(Tab.ATTENDANCE)
         private set
 
-    fun setTab(newTab: Tab) { tab = newTab }
+    fun selectTab(newTab: Tab) { tab = newTab }
 
     /** Names currently being edited (setup) vs attendance list. */
     var editingNames by mutableStateOf(false)
         private set
 
-    fun setEditingNames(value: Boolean) { editingNames = value }
+    fun updateEditingNames(value: Boolean) { editingNames = value }
 
     var teamCount by mutableStateOf(store.getInt("team_count", 3).coerceIn(2, 4))
         private set
 
-    fun setTeamCount(count: Int) {
+    fun updateTeamCount(count: Int) {
         teamCount = count.coerceIn(2, 4)
         store.putInt("team_count", teamCount)
     }
@@ -481,7 +481,7 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var timerJob: Job? = null
 
-    fun setTimerMinutes(minutes: Int) {
+    fun updateTimerMinutes(minutes: Int) {
         timerMinutes = minutes.coerceIn(1, 90)
         store.putInt("timer_minutes", timerMinutes)
         if (!timerRunning) remainingSeconds = timerMinutes * 60
@@ -527,17 +527,17 @@ class TaqsimaViewModel(app: Application) : AndroidViewModel(app) {
     var minutesText by mutableStateOf(store.getString("pay_minutes"))
         private set
 
-    fun setRateText(value: String) {
+    fun updateRateText(value: String) {
         rateText = value
         store.putString("pay_rate", value)
     }
 
-    fun setHoursText(value: String) {
+    fun updateHoursText(value: String) {
         hoursText = value
         store.putString("pay_hours", value)
     }
 
-    fun setMinutesText(value: String) {
+    fun updateMinutesText(value: String) {
         minutesText = value
         store.putString("pay_minutes", value)
     }

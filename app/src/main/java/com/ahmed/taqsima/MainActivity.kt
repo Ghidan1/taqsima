@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
                                             } else {
                                                 AttendanceScreen(
                                                     vm = vm,
-                                                    onEditNames = { vm.setEditingNames(true) },
+                                                    onEditNames = { vm.updateEditingNames(true) },
                                                 )
                                             }
                                         }
@@ -76,17 +76,17 @@ class MainActivity : ComponentActivity() {
                                                 onRedraw = { vm.redrawWithConstraints() },
                                                 onBack = {
                                                     vm.backToSetup()
-                                                    vm.setTab(Tab.ATTENDANCE)
+                                                    vm.selectTab(Tab.ATTENDANCE)
                                                 },
                                             )
                                             Screen.SETUP -> AttendanceScreen(
                                                 vm = vm,
-                                                onEditNames = { vm.setEditingNames(true) },
+                                                onEditNames = { vm.updateEditingNames(true) },
                                             )
                                         }
                                         Tab.MATCH -> MatchScreen(
                                             vm = vm,
-                                            onGoSplit = { vm.setTab(Tab.ATTENDANCE) },
+                                            onGoSplit = { vm.selectTab(Tab.ATTENDANCE) },
                                         )
                                         Tab.PAYMENTS -> PaymentsScreen(
                                             vm = vm,
